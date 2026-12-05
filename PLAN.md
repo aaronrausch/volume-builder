@@ -281,3 +281,5 @@ What you asked for, and what changed (SPEC has the details, each with a dated no
 - Every style by key B, saved each time; solid in Snap, Wood and Pixel; Composite with Mixed (Box B stays gold); Worn in light. Screenshots of each; no shader or console errors.
 - km and mi: Solid on, Auto disabled, labels "4 km" and "4 mi"; S changes nothing; back to cm returns to Auto.
 - Settings at 1920 × 1080: the seven Cubes pictures fit on one row.
+
+**After going live:** the teacher's browser showed the new page with old cached styles and code (stripes back, a solid padlock, a crowded Settings, Hide and the cube styles doing nothing). GitHub Pages lets browsers keep files for 10 minutes, so a page could load new HTML with old CSS and JS. `tools/stamp.mjs` now gives every CSS and JS address a version (`?v=…`), including each module through the import map, so a new page always loads its own files. Run it before every push. Checked: all 20 files load with the version, Hide's three choices work, and the live site (in a clean browser) already worked.

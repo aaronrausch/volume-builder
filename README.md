@@ -126,7 +126,8 @@ Shortcuts do nothing while you are typing in a number box, so typing a number ne
 - **No sound:** check that the speaker button at the top right isn't muted (or press **M**). Click once anywhere on the page, because browsers block sound until you click. Then check the computer's volume.
 - **The school network blocks `github.io`:** ask your tech team to allow your site's address, or run it from your laptop (see **Try it on your own computer**).
 - **A build seems stuck:** it may be paused. Press **P**, or click the play button beside the views.
-- **You changed a file but nothing changed:** wait two minutes, then hold **Shift** and click reload.
+- **You changed a file but nothing changed:** wait two minutes, then reload without the saved copy: **Command + Option + R** in Safari, **Command + Shift + R** in Chrome or Edge on a Mac, **Ctrl + Shift + R** on Windows.
+- **The page looks half-updated** (odd buttons, old looks): the browser kept some old files. Reload without the saved copy (the keys are just above). If that doesn't do it, open the app in a private window, or in Safari choose **Develop → Empty Caches** (turn on the Develop menu in Safari → Settings → Advanced). Each update now loads its own files, so this only happens with a browser that still has a version from before 5 December 2026.
 
 ## What's where
 
@@ -150,6 +151,7 @@ js/anim.js            easing, timing and the clock that Pause stops
 js/math.js            the math (volume, Hunt's boxes, missing side), with no drawing
 js/ui.js              number boxes, cards and the working on the right
 js/sound.js           every sound (made in code, no audio files)
+tools/stamp.mjs       run before each update: gives every file a fresh version, so browsers never mix old and new
 js/modes/             one file per mode, plus composite.js for the Composite versions
 tests/                checks for math.js, color.js and composite.js (run: node --test)
 vendor/three/         Three.js, the 3D library, copied in so nothing loads from other sites

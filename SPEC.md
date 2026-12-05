@@ -397,6 +397,7 @@ volume-builder/
   js/modes/hunt.js
   js/modes/composite.js the composite panels for Build, Predict and Missing side
   js/modes/missing.js
+  tools/stamp.mjs       run before every push: stamps ?v=<time> on the CSS, main.js and every module in the import map, so a browser never mixes a new page with old cached files (GitHub Pages caches for 10 minutes). Added 2026-12-05 after the teacher saw a half-updated page
   vendor/three/         one pinned Three.js release, loaded through an import map (the app's own `turn.js` replaced OrbitControls 2026-12-05, so no addons are needed)
   fonts/lexend/         woff2 files, weights 300 to 700, plus OFL.txt
   tests/math.test.js    run with: node --test
