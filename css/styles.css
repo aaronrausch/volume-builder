@@ -895,12 +895,13 @@ html:not(.ready) .stage-canvas { opacity: 0; }
 }
 .stage-tag.is-on { opacity: 1; }
 
-/* Predict's stopwatch, in the stage's top left, near its controls and away
-   from the volume in the right column */
+/* Predict's stopwatch, in the page's bottom-right corner, well below the
+   volume and the working */
+.rail-right { position: relative; }
 .timer {
   position: absolute;
-  top: 0;
-  left: 0;
+  right: 0;
+  bottom: 0;
   width: calc(168 * var(--u));
   height: calc(178 * var(--u));
   opacity: 0;
@@ -911,19 +912,17 @@ body[data-mode="predict"] .timer { opacity: 1; visibility: visible; transition-d
 .timer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .timer-body { fill: var(--faint); transition: fill var(--t-ui) var(--ease); }
 .timer-stem { fill: none; stroke: var(--faint); stroke-width: 8; stroke-linecap: round; transition: stroke var(--t-ui) var(--ease); }
-.timer-segs path {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 15;
-  transition: stroke var(--t-ui) var(--ease);
-}
+.timer-track path, .timer-segs path { fill: none; stroke-width: 15; }
+/* The empty track always shows; each second's segment sits on top of it and
+   fades away smoothly as that second passes, so nothing ever blinks */
+.timer-track path { stroke: var(--line); }
 /* A second still to go. Waiting to start: quiet. Running: bright. The last
    five seconds: the warning color. At zero every segment is gone. */
-.timer-segs path.is-on { stroke: var(--faint); }
-.timer.is-running .timer-segs path.is-on { stroke: var(--text); }
+.timer-segs path { stroke: var(--faint); transition: stroke var(--t-ui) var(--ease); }
+.timer.is-running .timer-segs path { stroke: var(--text); }
 .timer.is-running :is(.timer-body) { fill: var(--text); }
 .timer.is-running .timer-stem { stroke: var(--text); }
-.timer.is-ending .timer-segs path.is-on { stroke: var(--bad); }
+.timer.is-ending .timer-segs path { stroke: var(--bad); }
 .timer-num {
   position: absolute;
   left: 50%;
@@ -965,7 +964,9 @@ body[data-mode="predict"] .timer { opacity: 1; visibility: visible; transition-d
 #pause:disabled { cursor: default; }
 
 /* Level: the arrow points the way the box's top faces. Off its feet, it lights up. */
-#level .level-glyph { transform-origin: 12px 12px; transform-box: view-box; }
+#level { transition: background-color var(--t-ui) var(--ease), color var(--t-small) var(--ease), border-color var(--t-small) var(--ease), transform var(--t-ui) var(--ease); }
+#level .level-glyph { transform-origin: 12px 12px; transform-box: view-box; transition: transform var(--t-small) var(--ease); }
+/* Lit exactly when the arrow points down: the box is upside-down */
 #level.is-tilted { color: var(--cue); border-color: var(--cue); }
 
 /* ---------- Shortcut sheet (?) ---------- */

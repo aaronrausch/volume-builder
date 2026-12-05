@@ -40,6 +40,15 @@ const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 // With "reduce motion" on, every tween finishes at once.
 export const reducedMotion = () => motionQuery.matches;
 
+// The animation clock: real time, except that a frame that stalls (the
+// browser starting its audio on the first click takes about 130 ms) only
+// moves it MAX_STEP. Everything in motion then pauses for an instant instead
+// of jumping ahead. The Predict stopwatch keeps real time.
+const MAX_STEP = 50;
+let skipped = 0;   // ms of stalls left out so far
+let lastReal = null;
+export const clockNow = () => performance.now() - skipped;
+
 // The playback clock: builds and reveals run on it, so Pause stops them
 // mid-animation (the schedule and every falling cube together). Camera moves
 // and the rest of the app keep the real clock.
@@ -48,13 +57,13 @@ let pausedFor = 0;
 export const playback = {
   get paused() { return pausedAt !== null; },
   // Playback time for a real time t (a frame's timestamp, or now)
-  now(t = performance.now()) { return (pausedAt ?? t) - pausedFor; },
+  now(t = clockNow()) { return (pausedAt ?? t) - pausedFor; },
   pause() {
-    if (pausedAt === null) pausedAt = performance.now();
+    if (pausedAt === null) pausedAt = clockNow();
   },
   resume() {
     if (pausedAt === null) return;
-    pausedFor += performance.now() - pausedAt;
+    pausedFor += clockNow() - pausedAt;
     pausedAt = null;
   },
 };
@@ -63,7 +72,10 @@ const tweens = new Set();
 const drawers = new Set();
 let running = false;
 
-function frame(now) {
+function frame(real) {
+  if (lastReal !== null && real - lastReal > MAX_STEP) skipped += real - lastReal - MAX_STEP;
+  lastReal = real;
+  const now = real - skipped;
   for (const t of [...tweens]) t.step(t.play ? playback.now(now) : now);
   for (const draw of drawers) draw(now);
   requestAnimationFrame(frame);

@@ -240,8 +240,14 @@ pauseBtn.addEventListener('click', () => stage.pause());
 // it lights up once the box is turned off its feet. A click stands it upright.
 const levelBtn = document.getElementById('level');
 const levelGlyph = levelBtn.querySelector('.level-glyph');
+let glyphAngle = 0;
 stage.onOrient(({ angle, level }) => {
-  levelGlyph.style.transform = `rotate(${angle}rad)`;
+  // The arrow turns the short way round, never a whole extra spin
+  let a = angle;
+  while (a - glyphAngle > Math.PI) a -= 2 * Math.PI;
+  while (a - glyphAngle < -Math.PI) a += 2 * Math.PI;
+  glyphAngle = a;
+  levelGlyph.style.transform = `rotate(${a}rad)`;
   levelBtn.classList.toggle('is-tilted', !level);
 });
 levelBtn.addEventListener('click', () => stage.level());

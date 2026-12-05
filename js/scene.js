@@ -172,16 +172,20 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   }
 
   // Eases the camera to next ({ q, zoom, target }; any left out stay).
-  function moveCamera(next, animate = true) {
+  // ms: how long the move takes. A re-fit after a shape change passes the
+  // shape's own duration, so the box and the camera move in step.
+  function moveCamera(next, animate = true, ms = DURATION.camera) {
     camTween?.cancel();
     camTween = null;
     turner.stop();
     const from = { q: view.q.clone(), zoom: view.zoom, target: view.target.clone() };
     goal = { q: (next.q ?? from.q).clone(), zoom: next.zoom ?? from.zoom, target: (next.target ?? from.target).clone() };
     const to = goal;
-    const handle = tween(animate ? DURATION.camera : 0, (t) => {
+    const handle = tween(animate ? ms : 0, (t) => {
       view.q.slerpQuaternions(from.q, to.q, t); // the short way round
-      view.zoom = from.zoom * (to.zoom / from.zoom) ** t;
+      // The view's width changes evenly, just as a box's sides do, so a side
+      // label rides smoothly to its new place and never overshoots and comes back
+      view.zoom = 1 / lerp(1 / from.zoom, 1 / to.zoom, t);
       view.target.lerpVectors(from.target, to.target, t);
       applyView();
     }, {
@@ -263,13 +267,13 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     return Math.min((FIT.width * layout.sw) / width, (FIT.height * layout.sh) / height);
   }
 
-  function refit(animate, q = aim().q) {
+  function refit(animate, q = aim().q, ms = DURATION.camera) {
     const b = goalBounds();
     if (!b) return;
     fittedTo = `${b.min.toArray()} ${b.max.toArray()}`;
     fitZoom = zoomToFit(b, q);
     const target = b.min.clone().add(b.max).multiplyScalar(0.5);
-    moveCamera({ q, zoom: fitZoom, target }, animate);
+    moveCamera({ q, zoom: fitZoom, target }, animate, ms);
   }
 
   function setView(name) {
@@ -476,6 +480,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     arrow = options.arrow ?? null;
     const nextStyle = forceSolid || list.some((s) => s.size.some((v) => v > CUBE_LIMIT)) ? 'solid' : 'cubes';
     const ids = new Set(list.map((s) => s.id ?? 'main'));
+    let fitMs = DURATION.small3d; // the camera follows the slowest shape change
     for (const item of items.values()) if (!ids.has(item.id)) removeItem(item, animate);
 
     for (const shape of list) {
@@ -493,6 +498,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       item.tagName = shape.tag ?? null;
       labelText(item);
 
+      if (!same(item.goal.at, shape.at)) fitMs = Math.max(fitMs, DURATION.split);
       // A new size or drawing style ends a running build first
       const moved = !same(item.goal.at, shape.at);
       const resized = !same(item.goal.size, shape.size);
@@ -519,6 +525,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
 
       const sep = shape.size[2] <= LAYERS_MAX ? (shape.sep ?? 0) : 0;
       if (sep !== item.sepGoal) {
+        fitMs = Math.max(fitMs, DURATION.layers);
         item.sepGoal = sep;
         easeValue(item, 'sep', sep, animate);
       }
@@ -547,7 +554,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     } else {
       // Only a new outline moves the camera, so a teacher's zoom survives a toggle
       const b = goalBounds();
-      if (b && `${b.min.toArray()} ${b.max.toArray()}` !== fittedTo) refit(animate);
+      if (b && `${b.min.toArray()} ${b.max.toArray()}` !== fittedTo) refit(animate, aim().q, fitMs);
     }
     dirty = true;
   }
@@ -594,8 +601,10 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
           onEvent({ type: 'layer', k: layer.k });
         });
       }
-      const last = start + (plan.layers.length ? plan.layers[plan.layers.length - 1].land : plan.baseEnd);
-      at(last, () => item.cubes.accentLayer(null, 0, ms(BUILD.end)));
+      // The top layer keeps its color for one more beat, like every layer
+      // before it, then goes back to normal as the answer lights up: one layer
+      // changes at a time, never two together
+      at(total, () => item.cubes.accentLayer(null, 0, DURATION.small3d));
     } else {
       const riseAt = start + plan.base;
       at(start, () => { item.solidAccent = 1; });
@@ -686,8 +695,9 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
           onEvent({ type: 'slice', k: slice.k });
         });
       }
-      const last = plan.slices.length ? plan.slices[plan.slices.length - 1].land : plan.lead;
-      at(last, () => cubes.accentLayer(null, 0, ms(BUILD.end)));
+      // The last slice keeps its color for one more beat, then goes back to
+      // normal on its own (never together with the slice before it)
+      at(plan.total, () => cubes.accentLayer(null, 0, DURATION.small3d));
       // While the extra slices clear away, the outline shrinks back to the first
       const shrink = tween(ms(plan.lead), (t) => { if (!reachTween) setReach(lerp(from, 1, t)); dirty = true; }, { play: true });
       item.growCleanup = () => { shrink.cancel(); reachTween?.cancel(); };

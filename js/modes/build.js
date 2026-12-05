@@ -7,7 +7,7 @@
 // layer lines appear in step, and the highlighter fills the card at the end.
 
 import { LAYERS_MAX, LAYER_GAP, SPEEDS } from '../config.js';
-import { volume, hiddenCount } from '../math.js';
+import { volume, hiddenCount, randomBuildBox, sameBox } from '../math.js';
 import { reducedMotion } from '../anim.js';
 import { readSides, createVolumeLines, card, h } from '../ui.js';
 import * as sound from '../sound.js';
@@ -17,6 +17,9 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits }) {
   const layersBtn = controls.querySelector('[data-toggle="layers"]');
   const hiddenBtn = controls.querySelector('[data-toggle="hidden"]');
   const buildBtn = controls.querySelector('[data-action="build"]');
+  const randomBtn = controls.querySelector('[data-action="random"]');
+  const resetBtn = controls.querySelector('[data-action="reset"]');
+  const steppers = [...sidesBox.querySelectorAll('.stepper')];
 
   let layers = false;
   let hidden = false;
@@ -104,9 +107,44 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits }) {
     stage.build({ speed: SPEEDS[getSpeed()] ?? 1, onEvent });
   }
 
+  // ---------- Random and Reset ----------
+
+  // New sides from code: any build stops and the box eases to its new size
+  function setSides(next) {
+    steppers.forEach((s, i) => s.setValue(next[i], { silent: true }));
+    showLayerButton();
+    if (building) stage.cancelBuild();
+    stage.setShapes(shapes());
+    showAll(true);
+  }
+
+  // Mostly small boxes, now and then a big one; never the same box twice in a row
+  function randomBox() {
+    if (!active) return;
+    const before = sides();
+    let next;
+    for (let i = 0; i < 20; i++) {
+      next = randomBuildBox();
+      if (!sameBox(next, before)) break;
+    }
+    setSides(next);
+  }
+
+  // Back to one cube, seen from the start view, with the layers together and
+  // Hidden cubes off
+  function reset() {
+    if (!active) return;
+    setLayers(false);
+    setHidden(false);
+    setSides([1, 1, 1]);
+    stage.setView('start');
+  }
+
   // ---------- Wiring ----------
 
   buildBtn.addEventListener('click', build);
+  randomBtn.addEventListener('click', randomBox);
+  resetBtn.addEventListener('click', reset);
   layersBtn.addEventListener('click', () => toggleLayers());
   hiddenBtn.addEventListener('click', () => toggleHidden());
 
@@ -149,7 +187,7 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits }) {
       stage.setShapes(shapes());
       showAll(true);
     },
-    keys: { ' ': build, l: toggleLayers, x: toggleHidden },
+    keys: { ' ': build, l: toggleLayers, x: toggleHidden, r: randomBox },
     setUnits: lines.setUnits,
   };
 }

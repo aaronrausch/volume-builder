@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   volume, hiddenCount, renderStyle, boxesWithVolume, sameBox, randomBox,
   missingSide, gridStep, formatNumber, parseSide, sideLabel, volumeLabel, buildTimeline,
-  growTimeline, skipCount, boxText, levelView, upOnScreen
+  growTimeline, skipCount, boxText, levelView, upOnScreen, randomBuildSide, randomBuildBox
 } from '../js/math.js';
 import { UNITS, CUBE_LIMIT, MAX_SIDE, BUILD } from '../js/config.js';
 
@@ -228,6 +228,34 @@ test('upOnScreen says which way is up and whether the box is level', () => {
   assert.equal(upOnScreen([0, -1, 0]).level, false);             // upside-down
   assert.ok(close(Math.abs(upOnScreen([0, -1, 0]).angle), Math.PI));
   assert.ok(close(upOnScreen([1, 0, 0]).angle, 90 * DEG));       // lying on its side: up points right
-  assert.equal(upOnScreen([0, 0.6, -0.8]).level, false);         // seen from under the floor
+  assert.equal(upOnScreen([0, 0.6, -0.8]).level, true);          // seen from under the floor, still standing
+  assert.equal(upOnScreen([0, -0.6, -0.8]).level, false);        // upside-down, seen from below
   assert.equal(upOnScreen([Math.sin(5 * DEG), Math.cos(5 * DEG), 0]).level, false); // rolled 5°
+});
+
+// A small seeded generator, so the counts are the same every run
+function seeded(seed) {
+  let x = seed >>> 0;
+  return () => {
+    x = (x * 1664525 + 1013904223) >>> 0;
+    return x / 2 ** 32;
+  };
+}
+
+test('randomBuildSide is mostly 1 to 10, sometimes 11 to 20, rarely more', () => {
+  const random = seeded(7);
+  const n = 20000;
+  let small = 0, mid = 0, big = 0, max = 0, min = Infinity;
+  for (let i = 0; i < n; i++) {
+    const s = randomBuildSide(random);
+    if (s <= 10) small++; else if (s <= 20) mid++; else big++;
+    max = Math.max(max, s);
+    min = Math.min(min, s);
+  }
+  assert.ok(small / n > 0.79 && small / n < 0.85);
+  assert.ok(mid / n > 0.13 && mid / n < 0.17);
+  assert.ok(big / n > 0.02 && big / n < 0.04);
+  assert.equal(min, 1);
+  assert.ok(max <= 100 && max > 60);
+  assert.ok(randomBuildBox(random).every((s) => Number.isInteger(s) && s >= 1 && s <= 100));
 });

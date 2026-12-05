@@ -70,6 +70,10 @@
 
       <section class="mode-pane is-active" data-mode="build">
         <div class="sides" data-sides="build" data-values="4,3,3" data-worst-values="100,100,100"></div>
+        <div class="row">
+          <button class="btn" data-action="random" title="Random box (R)">Random box</button>
+          <button class="btn" data-action="reset" title="Back to 1 × 1 × 1">Reset</button>
+        </div>
         <div class="group">
           <button class="btn primary" data-action="build">Build</button>
           <div class="row">
@@ -195,15 +199,6 @@
   <main class="stage" id="stage">
     <div class="stage-drag" id="stage-drag"></div>
     <div class="stage-tag" id="solid-tag">Solid</div>
-    <!-- A stopwatch: a crown and a side button, one segment per second -->
-    <div class="timer" id="timer" role="timer" aria-label="Timer" aria-live="off">
-      <svg viewBox="0 0 200 212" aria-hidden="true">
-        <rect class="timer-body" x="84" y="4" width="32" height="13" rx="4.5"/>
-        <path class="timer-stem" d="M100 17v12M163 55l9-9"/>
-        <g class="timer-segs"></g>
-      </svg>
-      <span class="timer-num">0:30</span>
-    </div>
     <div class="view-bar">
       <button class="icon-btn ring" id="pause" aria-label="Pause" title="Pause (P)" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -236,6 +231,16 @@
       <section class="mode-pane" data-mode="composite" data-out="composite"></section>
       <section class="mode-pane" data-mode="missing" data-out="missing"></section>
 
+    </div>
+    <!-- Predict's stopwatch: a crown and a side button, one segment per second -->
+    <div class="timer" id="timer" role="timer" aria-label="Timer" aria-live="off">
+      <svg viewBox="0 0 200 212" aria-hidden="true">
+        <rect class="timer-body" x="84" y="4" width="32" height="13" rx="4.5"/>
+        <path class="timer-stem" d="M100 17v12M163 55l9-9"/>
+        <g class="timer-track"></g>
+        <g class="timer-segs"></g>
+      </svg>
+      <span class="timer-num">0:30</span>
     </div>
   </aside>
 </div>

@@ -151,6 +151,7 @@ const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).p
 
 function createTimer(el, button) {
   const segs = el.querySelector('.timer-segs');
+  const track = el.querySelector('.timer-track');
   const num = el.querySelector('.timer-num');
   let length = DEFAULTS.timer;
   let paths = [];
@@ -159,12 +160,14 @@ function createTimer(el, button) {
   let stopFrames = null;
 
   function makeSegments() {
-    paths = Array.from({ length }, (_, i) => {
+    const make = (i) => {
       const path = document.createElementNS(SVG_NS, 'path');
       path.setAttribute('d', segmentPath(i, length));
       return path;
-    });
+    };
+    paths = Array.from({ length }, (_, i) => make(i));
     segs.replaceChildren(...paths);
+    track.replaceChildren(...Array.from({ length }, (_, i) => make(i)));
   }
 
   function paint(left) {
@@ -173,8 +176,7 @@ function createTimer(el, button) {
       // The segment for the second now passing fades out through it (or,
       // with reduce motion, goes out all at once)
       const fade = reducedMotion() ? (i < Math.floor(gone + 1e-6) ? 0 : 1) : Math.min(1, Math.max(0, i + 1 - gone));
-      path.classList.toggle('is-on', fade > 0);
-      path.style.opacity = fade > 0 && fade < 1 ? String(0.25 + 0.75 * fade) : '';
+      path.style.opacity = fade >= 1 ? '' : String(fade);
     });
     const second = Math.ceil(left - 1e-6);
     num.textContent = clock(second);
@@ -190,8 +192,9 @@ function createTimer(el, button) {
     button.setAttribute('aria-pressed', String(state === 'running'));
   }
 
-  function frame(now) {
-    const left = Math.max(0, length - (now - startedAt) / 1000);
+  // The stopwatch keeps real time, even through a stalled frame
+  function frame() {
+    const left = Math.max(0, length - (performance.now() - startedAt) / 1000);
     const second = paint(left);
     if (second !== lastSecond) {
       lastSecond = second;

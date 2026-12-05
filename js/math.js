@@ -53,6 +53,20 @@ export function randomBox(minSide, maxSide, random = Math.random) {
   return [0, 1, 2].map(() => randomInt(minSide, maxSide, random));
 }
 
+// Build's Random box: any side from 1 to maxSide, but mostly small. About
+// 82% of sides are 1 to 10, 15% are 11 to 20, and 3% are 21 to maxSide
+// (leaning toward the low end), so about 1 box in 11 has a side over 20.
+export function randomBuildSide(random = Math.random, maxSide = 100) {
+  const r = random();
+  if (r < 0.82) return randomInt(1, 10, random);
+  if (r < 0.97) return randomInt(11, 20, random);
+  return 21 + Math.floor((maxSide - 20) * random() ** 2);
+}
+
+export function randomBuildBox(random = Math.random, maxSide = 100) {
+  return [0, 1, 2].map(() => randomBuildSide(random, maxSide));
+}
+
 export function missingSide(volumeValue, side1, side2) {
   return volumeValue / (side1 * side2);
 }
@@ -98,12 +112,13 @@ export function levelView([tx, ty, tz], [ux, , uz]) {
 
 // Which way "up" points on screen. up is the box's up direction seen from the
 // camera: x right, y up, z toward the viewer. angle is in radians, 0 straight
-// up, positive leaning right. level is true for an upright view from above
-// (straight down counts).
-export function upOnScreen([x, y, z]) {
+// up, positive leaning right. level is true while the box stands on its feet
+// on screen, seen from above or below (looking straight down or up counts);
+// false when it's upside-down or rolled.
+export function upOnScreen([x, y]) {
   const flat = Math.hypot(x, y);
   const angle = flat < 1e-3 ? 0 : Math.atan2(x, y);
-  const level = z > -0.02 && (flat < 0.05 || Math.abs(angle) < (1.5 * Math.PI) / 180);
+  const level = flat < 0.05 || Math.abs(angle) < (1.5 * Math.PI) / 180;
   return { angle, level };
 }
 
