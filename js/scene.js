@@ -205,13 +205,22 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     setZoomLimits();
   }
   const turnQ = new THREE.Quaternion();
-  const axisV = new THREE.Vector3();
+  const upNow = new THREE.Vector3();
+  let spinSign = 1;
   const turner = createTurnControls(dragArea, {
-    onStart: takeOver,
-    // Turning the box one way is turning the camera the other way around it
-    onTurn(axis, angle) {
-      turnQ.setFromAxisAngle(axisV.set(...axis), -angle);
-      view.q.multiply(turnQ).normalize();
+    onStart() {
+      takeOver();
+      // Upside-down, a sideways drag spins the other way, so the side nearest
+      // the class still follows the pointer. Set once per drag, so it never
+      // flips halfway through.
+      spinSign = upNow.copy(Y).applyQuaternion(view.q).y < -1e-3 ? -1 : 1;
+    },
+    // Turning the box one way is turning the camera the other way around it,
+    // just like ← → (about the box's own up) and ↑ ↓ (about the screen's across)
+    onTurn(spin, tip) {
+      if (spin) view.q.premultiply(turnQ.setFromAxisAngle(Y, -spinSign * spin));
+      if (tip) view.q.multiply(turnQ.setFromAxisAngle(X, -tip));
+      view.q.normalize();
       applyView();
     },
     onZoom(factor) {

@@ -102,6 +102,9 @@ export function tween(duration, update, { easing = ease, onDone, play = false } 
       onDone?.();
     },
     step(now) {
+      // A tween cancelled earlier in this same frame (by another tween's
+      // update) must not paint over whatever replaced it
+      if (finished) return;
       if (startTime === null) startTime = now;
       const t = duration > 0 ? (now - startTime) / duration : 1;
       if (t >= 1) handle.finish();

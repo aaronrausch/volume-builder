@@ -1,11 +1,14 @@
-// Drag to turn the box any way at all, even upside-down: the box follows the
-// pointer like a ball in your hand. A flick keeps it turning for a moment
-// (gentle inertia). The wheel or a pinch zooms.
+// Drag to turn the box, the same two ways the arrow keys do. Sideways spins
+// it about its own up direction, like a turntable; up and down tips it toward
+// or away from the class with no limit, so it can go all the way over. A drag
+// never rolls the box sideways. A flick keeps it turning for a moment (gentle
+// inertia). The wheel or a pinch zooms.
 //
 // This only reads the pointer. The stage owns the camera: it gets
 //   onStart()                    the teacher takes over (stop any eased move)
-//   onTurn(axis, angle)          turn by angle (radians) about axis, a unit
-//                                vector in screen space: x right, y up, z out
+//   onTurn(spin, tip)            radians: spin for sideways movement (the
+//                                pointer moved right), tip for up and down
+//                                (the pointer moved down)
 //   onZoom(factor)               multiply the zoom by factor
 
 import { reducedMotion } from './anim.js';
@@ -16,27 +19,25 @@ const FLICK_WINDOW = 80;  // ms of movement that set a flick's speed
 
 export function createTurnControls(element, { onStart, onTurn, onZoom }) {
   const pointers = new Map(); // id -> { x, y }
-  let spin = null;            // after a flick: { axis, rate } in radians per ms
-  let recent = [];            // the last moves: { t, x, y, angle, axis }
+  let flick = null;           // after a flick: { spin, tip } in radians per ms
+  let recent = [];            // the last moves: { t, spin, tip }
   let pinch = 0;
 
   const perPixel = () => (SPEED * Math.PI) / Math.max(200, element.clientHeight);
 
   function turnBy(dx, dy) {
-    const len = Math.hypot(dx, dy);
-    if (len < 1e-6) return null;
-    // Moving right turns about the screen's up axis; moving down about its right axis
-    const axis = [dy / len, dx / len, 0];
-    const angle = len * perPixel();
-    onTurn(axis, angle);
-    return { axis, angle };
+    if (!dx && !dy) return null;
+    const k = perPixel();
+    const move = { spin: dx * k, tip: dy * k };
+    onTurn(move.spin, move.tip);
+    return move;
   }
 
   element.addEventListener('pointerdown', (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     element.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    spin = null;
+    flick = null;
     recent = [];
     if (pointers.size === 2) pinch = spread();
     onStart();
@@ -72,9 +73,8 @@ export function createTurnControls(element, { onStart, onTurn, onZoom }) {
     // A flick: keep turning the way the pointer was going, slowing down
     const span = Math.max(16, event.timeStamp - recent[0].t);
     if (event.timeStamp - recent[recent.length - 1].t > 50) return; // it stopped before letting go
-    const total = recent.reduce((sum, m) => sum + m.angle, 0);
-    const last = recent[recent.length - 1];
-    spin = { axis: last.axis, rate: total / span };
+    const sum = (key) => recent.reduce((total, m) => total + m[key], 0);
+    flick = { spin: sum('spin') / span, tip: sum('tip') / span };
     recent = [];
   }
   element.addEventListener('pointerup', release);
@@ -90,21 +90,23 @@ export function createTurnControls(element, { onStart, onTurn, onZoom }) {
     const lines = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
     const delta = Math.max(-120, Math.min(120, event.deltaY * lines));
     onStart();
-    spin = null;
+    flick = null;
     onZoom(Math.exp(-delta * 0.0022));
   }, { passive: false });
 
   return {
     // Runs once a frame; returns true while a flick is still turning the box.
     update(dt) {
-      if (!spin) return false;
-      onTurn(spin.axis, spin.rate * dt);
-      spin.rate *= Math.exp(-dt / DAMPING);
-      if (spin.rate < 0.00002) spin = null;
+      if (!flick) return false;
+      onTurn(flick.spin * dt, flick.tip * dt);
+      const fade = Math.exp(-dt / DAMPING);
+      flick.spin *= fade;
+      flick.tip *= fade;
+      if (Math.hypot(flick.spin, flick.tip) < 0.00002) flick = null;
       return true;
     },
     stop() {
-      spin = null;
+      flick = null;
     },
   };
 }

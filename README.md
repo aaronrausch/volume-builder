@@ -2,6 +2,8 @@
 
 Volume Builder is a projector tool for teaching the volume of boxes (rectangular prisms). It builds a box out of unit cubes, one layer at a time, while the math fills in beside it.
 
+**Use it now:** [aaronrausch.github.io/volume-builder](https://aaronrausch.github.io/volume-builder/)
+
 ![Volume Builder: a 6 × 4 × 5 box of cubes, with "Volume 120 cubic units" and the base and layers working on the right](screenshot.jpg)
 
 **The five modes**

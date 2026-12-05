@@ -12,7 +12,7 @@ Drafted 2026-12-04 from `SPEC.md`. `SPEC.md` stays the source of truth; this fil
 | 4. The other four modes | Done 2026-12-05 |
 | Readability redesign | Done 2026-12-05, after you tried Phase 4 |
 | 5. Finish | Done 2026-12-05 |
-| 6. Put it online | Waiting for your OK |
+| 6. Put it online | Done 2026-12-05: [aaronrausch.github.io/volume-builder](https://aaronrausch.github.io/volume-builder/) |
 
 **Redesign (2026-12-04).** You found the first layout awful: buttons out of line, huge clunky text, and the picture stuck on the left. It isn't beautiful or elegant. Following your concept art, the 3D picture is now centered, with a narrow column of controls on the left and the equations on the right. Text is small and quiet, and the look is dark and glowing. SPEC §1, §2, §3.4, §4, §5 and §10 now describe this. Dark is the default. The light "paper" version stays behind `?theme=light`.
 
@@ -86,7 +86,7 @@ You tried the app after Phase 4. The right column's numbers were too small to re
 - Right column (`ui.js` and every mode): a one-sentence question, then the answer card (a big number in a box that the highlighter fills), then the working as a small label over a big line of math. V = B × h and the long "V = l × w × h" stack are gone; the card shows "l × w × h" until the numbers arrive. In Build and Predict the card counts every cube as it lands. Columns are 420 px at 1920, and the type is 30 to 64 px for what the class reads.
 - Side colors: length orange, width sky, height green, on the control dots, the stage labels and arrow, and the numbers in the math.
 - Box colors (`PALETTES` in `config.js`, menu in the top bar, key C): Ocean, Mint, Grape, Sunset, Berry and Layers. The cubes and solid now color each face from five stops up the shape; Layers gives each layer its own band. Light and dark switch live (key D), and both are remembered.
-- Free rotation (`turn.js`, new): the camera is a quaternion, so the box turns any way. ↑ ↓ tilt with no limit. Level (key U) has an arrow that points the box's way up and lights up when it's off its feet. Labels pick clear outline edges in any view; the floor glow fades when the box isn't upright.
+- Free rotation (`turn.js`, new): the camera is a quaternion, so the box turns any way (the drag became turntable-style in Phase 6, see below). ↑ ↓ tilt with no limit. Level (key U) has an arrow that points the box's way up and lights up when it's off its feet. Labels pick clear outline edges in any view; the floor glow fades when the box isn't upright.
 - Pause (key P): builds and reveals run on a playback clock in `anim.js`. Pause stops that clock, so cubes hang in mid-air, and suspends the audio. The camera stays free.
 - Timer: now a stopwatch in the stage's top left (crown, one segment per second, "0:30", coral for the last 5 seconds), away from the volume.
 - `vendor/three/addons/` is gone: `turn.js` replaced OrbitControls.
@@ -209,3 +209,12 @@ Each phase ends with a check that I show you before starting the next one.
 ## Git
 
 With your OK, `volume-builder` becomes a local git repo with a commit at the end of each phase. Nothing gets pushed before Phase 6.
+
+**Phase 6 notes (2026-12-05)**
+
+- The repo is public with Pages on, set up like `treasure-hunt` (deploy from `main`, root). The first build took 25 s. On the live site every mode builds or reveals, Lexend loads, nothing fails to load, and all requests stay on `aaronrausch.github.io`.
+- Before pushing, the 7 local commits were re-signed from your personal email to `Claude <noreply@anthropic.com>` (same files and dates), so your email isn't in the public history.
+- Fixed: at Fast speed, Predict's reveal ended on 29 instead of 30 (for 5 × 2 × 3). The build's last step cancelled the final count tween in the same frame the tween was about to draw, so it drew once more at 29.6 and stopped. A cancelled tween now never draws again (`anim.js`).
+- Fixed after you tried the drag: it felt sticky and went the wrong way. The free trackball turned about the screen's axes, so a sideways drag from the start view tipped the box over (one 600 px drag: tipped 15° and swung under the box), and circles left it rolled 28°. Now dragging works like the arrow keys: sideways spins the box on its own up direction, up and down tips it over with no limit (upside-down still works), and it never rolls. Checked with real mouse drags: the near side follows the pointer, also upside-down; no tip or roll after long drags and circles; 60 fps.
+
+Since Phase 6 the repo is public at [github.com/aaronrausch/volume-builder](https://github.com/aaronrausch/volume-builder). Like `treasure-hunt`, its commits are signed `Claude <noreply@anthropic.com>`, so no personal email appears in the public history.
