@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Volume Builder</title>
 <meta name="description" content="Unit cubes stack into rectangular prisms, so volume is one layer, repeated.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23F7F4EC'/%3E%3Cpath d='M6 11l10-5 10 5-10 5z' fill='%23D6DDEA'/%3E%3Cpath d='M6 11l10 5v11L6 22z' fill='%239AAAC4'/%3E%3Cpath d='M26 11l-10 5v11l10-5z' fill='%236B7FA3'/%3E%3Cpath d='M6 11l10-5 10 5v11l-10 5-10-5zM6 11l10 5 10-5M16 16v11' fill='none' stroke='%231B2A41' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230E121B'/%3E%3Cpath d='M6 11l10-5 10 5-10 5z' fill='%239BE3F5'/%3E%3Cpath d='M6 11l10 5v11L6 22z' fill='%234A8FD0'/%3E%3Cpath d='M26 11l-10 5v11l10-5z' fill='%232F5C9E'/%3E%3Cpath d='M6 11l10-5 10 5v11l-10 5-10-5zM6 11l10 5 10-5M16 16v11' fill='none' stroke='%23DDF6FF' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/lexend/lexend-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/styles.css">
 <script type="importmap">
@@ -19,20 +19,22 @@
 <script type="module" src="js/main.js"></script>
 </head>
 <body data-mode="build">
+<div class="backdrop" aria-hidden="true"></div>
+<div class="stage-canvas" id="stage-canvas"></div>
+
 <div class="app" id="app">
 
   <header class="topbar">
     <div class="app-name">Volume Builder</div>
-    <nav class="tabs" role="tablist" aria-label="Mode">
-      <button class="tab" role="tab" data-mode="build" aria-selected="true">Build</button>
-      <button class="tab" role="tab" data-mode="predict" aria-selected="false">Predict</button>
-      <button class="tab" role="tab" data-mode="hunt" aria-selected="false">Hunt</button>
-      <button class="tab" role="tab" data-mode="composite" aria-selected="false">Composite</button>
-      <button class="tab" role="tab" data-mode="missing" aria-selected="false">Missing side</button>
-      <span class="tab-marker" aria-hidden="true"></span>
+    <nav class="seg tabs" data-seg="mode" role="tablist" aria-label="Mode">
+      <button role="tab" data-value="build">Build</button>
+      <button role="tab" data-value="predict">Predict</button>
+      <button role="tab" data-value="hunt">Hunt</button>
+      <button role="tab" data-value="composite">Composite</button>
+      <button role="tab" data-value="missing">Missing side</button>
     </nav>
     <div class="topbar-end">
-      <label class="select">
+      <label class="select compact">
         <span class="visually-hidden">Units</span>
         <select id="units">
           <option value="units">cubic units</option>
@@ -51,44 +53,26 @@
     </div>
   </header>
 
-  <main class="stage" id="stage">
-    <div class="stage-canvas" id="stage-canvas"></div>
-    <div class="stage-tag" id="solid-tag">Solid</div>
-    <div class="timer" id="timer" aria-live="off">
-      <svg viewBox="0 0 200 200" aria-hidden="true">
-        <circle class="timer-track" cx="100" cy="100" r="86"/>
-        <circle class="timer-ring" cx="100" cy="100" r="86" pathLength="1"/>
-      </svg>
-      <span class="timer-num">30</span>
-    </div>
-    <div class="views" role="group" aria-label="View">
-      <button class="btn" data-view="start" title="Start view (0)">Start view</button>
-      <button class="btn" data-view="top">Top</button>
-      <button class="btn" data-view="front">Front</button>
-      <button class="btn" data-view="side">Side</button>
-    </div>
-  </main>
+  <!-- Left: what the teacher sets -->
+  <aside class="rail rail-left" aria-label="Controls">
+    <div class="rail-modes">
 
-  <aside class="panel" aria-label="Controls">
-    <div class="panel-modes">
-
-      <section class="mode-panel is-active" data-mode="build">
+      <section class="mode-pane is-active" data-mode="build">
         <div class="sides" data-sides="build" data-values="4,3,3" data-worst-values="100,100,100"></div>
         <div class="group">
-          <button class="btn primary wide" data-action="build">Build</button>
+          <button class="btn primary" data-action="build">Build</button>
           <div class="row">
-            <button class="btn grow" data-toggle="layers" aria-pressed="false">Separate layers</button>
-            <button class="btn grow" data-toggle="hidden" aria-pressed="true">Hidden cubes</button>
+            <button class="btn" data-toggle="layers" aria-pressed="false">Separate layers</button>
+            <button class="btn" data-toggle="hidden" aria-pressed="false">Hidden cubes</button>
           </div>
         </div>
-        <p class="note" data-worst="From the start view: 29,701 cubes you can see, 970,299 hidden.">From the start view: 24 cubes you can see, 12 hidden.</p>
       </section>
 
-      <section class="mode-panel" data-mode="predict">
+      <section class="mode-pane" data-mode="predict">
         <div class="sides" data-sides="predict" data-values="5,2,3" data-hidden="all" data-worst-values="50,50,50" data-worst-hidden="-1"></div>
         <div class="group">
           <div class="row">
-            <label class="select grow">
+            <label class="select">
               <span class="visually-hidden">Difficulty</span>
               <select data-difficulty>
                 <option value="upTo5">Up to 5</option>
@@ -97,46 +81,49 @@
                 <option value="big">Big</option>
               </select>
             </label>
-            <button class="btn grow" data-action="random">Random box</button>
+            <button class="btn" data-action="random">Random box</button>
           </div>
-          <div class="row">
-            <span class="row-label">Hide</span>
+          <div class="field">
+            <span class="field-label">Hide</span>
             <div class="seg" data-seg="hide" role="radiogroup" aria-label="Hide">
               <button role="radio" data-value="total">Total only</button>
               <button role="radio" data-value="all">Everything</button>
             </div>
           </div>
-          <div class="row">
-            <span class="row-label">Timer</span>
-            <div class="seg" data-seg="timer" role="radiogroup" aria-label="Timer length">
-              <button role="radio" data-value="15">15</button>
-              <button role="radio" data-value="30">30</button>
-              <button role="radio" data-value="60">60</button>
+          <div class="field">
+            <span class="field-label">Timer</span>
+            <div class="row">
+              <div class="seg" data-seg="timer" role="radiogroup" aria-label="Timer length">
+                <button role="radio" data-value="15">15 s</button>
+                <button role="radio" data-value="30">30 s</button>
+                <button role="radio" data-value="60">60 s</button>
+              </div>
+              <button class="btn fixed" data-action="timer">Start</button>
             </div>
-            <button class="btn" data-action="timer">Start</button>
           </div>
         </div>
-        <button class="btn primary wide" data-action="reveal">Reveal</button>
+        <button class="btn primary" data-action="reveal">Reveal</button>
       </section>
 
-      <section class="mode-panel" data-mode="hunt">
-        <div class="side-row">
-          <span class="side-label">Volume</span>
-          <div class="stepper wide-field" data-stepper="target" data-value="24" data-worst-value="1,000"></div>
+      <section class="mode-pane" data-mode="hunt">
+        <div class="field">
+          <div class="side-row">
+            <span class="side-label">Volume</span>
+            <div data-stepper="target" data-value="24" data-worst-value="1,000"></div>
+          </div>
+          <div class="row picks" role="group" aria-label="Quick picks">
+            <button class="btn">12</button><button class="btn">24</button><button class="btn">36</button><button class="btn">48</button><button class="btn">60</button><button class="btn">64</button>
+          </div>
         </div>
-        <div class="picks" role="group" aria-label="Quick picks">
-          <button class="btn pick">12</button><button class="btn pick">24</button><button class="btn pick">36</button><button class="btn pick">48</button><button class="btn pick">60</button><button class="btn pick">64</button>
-        </div>
-        <div class="sides spaced" data-sides="hunt" data-values="2,3,5" data-worst-values="100,100,100"></div>
-        <button class="btn primary wide" data-action="check">Check</button>
-        <p class="note" data-worst="That box holds 1,000,000, not 1,000.">That box holds 30, not 24.</p>
+        <div class="sides" data-sides="hunt" data-values="2,3,5" data-worst-values="100,100,100"></div>
+        <button class="btn primary" data-action="check">Check</button>
       </section>
 
-      <section class="mode-panel" data-mode="composite">
+      <section class="mode-pane" data-mode="composite">
         <div class="sides-ab" data-sides-ab data-a="4,3,2" data-b="2,3,4" data-worst-a="100,100,100" data-worst-b="100,100,100"></div>
         <div class="group">
-          <div class="row">
-            <span class="row-label">Attach <span class="chip b">B</span></span>
+          <div class="field">
+            <span class="field-label">Attach <span class="chip b">B</span> to</span>
             <div class="seg" data-seg="attach" role="radiogroup" aria-label="Attach B to">
               <button role="radio" data-value="right">Right</button>
               <button role="radio" data-value="back">Back</button>
@@ -144,33 +131,38 @@
             </div>
           </div>
           <div class="row">
-            <button class="btn primary grow" data-action="build">Build</button>
-            <button class="btn grow" data-toggle="split" aria-pressed="false">Split</button>
+            <button class="btn primary" data-action="build">Build</button>
+            <button class="btn" data-toggle="split" aria-pressed="false">Split</button>
           </div>
         </div>
       </section>
 
-      <section class="mode-panel" data-mode="missing">
+      <section class="mode-pane" data-mode="missing">
         <div class="sides" data-sides="missing" data-values="4,3,3" data-hidden="2" data-worst-values="100,100,100"></div>
-        <div class="seg" data-seg="which" role="radiogroup" aria-label="Missing side">
-          <button role="radio" data-value="length">Length</button>
-          <button role="radio" data-value="width">Width</button>
-          <button role="radio" data-value="height">Height</button>
-          <button role="radio" data-value="random">Random</button>
+        <div class="group">
+          <div class="field">
+            <span class="field-label">Missing</span>
+            <div class="seg" data-seg="which" role="radiogroup" aria-label="Missing side">
+              <button role="radio" data-value="length">Length</button>
+              <button role="radio" data-value="width">Width</button>
+              <button role="radio" data-value="height">Height</button>
+              <button role="radio" data-value="random">Random</button>
+            </div>
+          </div>
+          <div class="row">
+            <label class="select">
+              <span class="visually-hidden">Difficulty</span>
+              <select data-difficulty>
+                <option value="upTo5">Up to 5</option>
+                <option value="upTo8" selected>Up to 8</option>
+                <option value="upTo12">Up to 12</option>
+                <option value="big">Big</option>
+              </select>
+            </label>
+            <button class="btn" data-action="new-problem">New problem</button>
+          </div>
         </div>
-        <div class="row spaced">
-          <label class="select grow">
-            <span class="visually-hidden">Difficulty</span>
-            <select data-difficulty>
-              <option value="upTo5">Up to 5</option>
-              <option value="upTo8" selected>Up to 8</option>
-              <option value="upTo12">Up to 12</option>
-              <option value="big">Big</option>
-            </select>
-          </label>
-          <button class="btn grow" data-action="new-problem">New problem</button>
-        </div>
-        <button class="btn primary wide" data-action="reveal">Reveal</button>
+        <button class="btn primary" data-action="reveal">Reveal</button>
       </section>
 
     </div>
@@ -188,67 +180,90 @@
     </div>
   </aside>
 
-  <footer class="strip" aria-label="Equations">
+  <!-- Center: the box -->
+  <main class="stage" id="stage">
+    <div class="stage-tag" id="solid-tag">Solid</div>
+    <div class="timer" id="timer" aria-live="off">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle class="timer-track" cx="100" cy="100" r="90"/>
+        <circle class="timer-ring" cx="100" cy="100" r="90" pathLength="1"/>
+      </svg>
+      <span class="timer-num">30</span>
+    </div>
+    <div class="placeholder" id="placeholder"></div>
+    <div class="seg views" role="group" aria-label="View">
+      <button data-value="start" title="Start view (0)">Start view</button>
+      <button data-value="top">Top</button>
+      <button data-value="front">Front</button>
+      <button data-value="side">Side</button>
+    </div>
+  </main>
 
-    <section class="strip-mode is-active" data-mode="build">
-      <div class="eq-row r1">
-        <span class="eq">Base: <span data-worst="100 × 100 = 10,000">4 × 3 = 12</span> cubes</span>
-        <span class="eq" data-worst="10,000 × 100 layers = 1,000,000">12 × 3 layers = 36</span>
-      </div>
-      <div class="eq-row r2">
-        <span class="eq">V = l × w × h = <span data-worst="100 × 100 × 100 = 1,000,000">4 × 3 × 3 = 36</span> cubic units</span>
-      </div>
-      <div class="eq-row r3">
-        <span class="eq" data-worst="V = B × h = 10,000 × 100 = 1,000,000">V = B × h = 12 × 3 = 36</span>
-      </div>
-    </section>
+  <!-- Right: what the class reads -->
+  <aside class="rail rail-right" aria-label="Equations">
+    <div class="rail-modes">
 
-    <section class="strip-mode" data-mode="predict">
-      <div class="eq-row r1">
-        <span class="eq">Base: <span data-worst="50 × 50 = 2,500">? × ? = ?</span> cubes</span>
-        <span class="eq" data-worst="2,500 × 50 layers = 125,000">? × ? layers = ?</span>
-      </div>
-      <div class="eq-row r2">
-        <span class="eq">V = l × w × h = <span data-worst="50 × 50 × 50">? × ? × ?</span> = <mark class="hl"><span data-worst="125,000">?</span> cubic units</mark></span>
-      </div>
-      <div class="eq-row r3">
-        <span class="eq" data-worst="V = B × h = 2,500 × 50 = 125,000">V = B × h = ? × ? = ?</span>
-      </div>
-    </section>
+      <section class="mode-pane is-active" data-mode="build">
+        <div class="out">
+          <p class="line">Base: <span data-worst="100 × 100 = 10,000">4 × 3 = 12</span> cubes</p>
+          <p class="line" data-worst="10,000 × 100 layers = 1,000,000">12 × 3 layers = 36</p>
+        </div>
+        <div class="eq-stack">
+          <span>V</span><span>= l × w × h</span>
+          <span></span><span>= <span data-worst="100 × 100 × 100">4 × 3 × 3</span></span>
+          <span></span><span class="result">= <mark class="hl"><span data-worst="1,000,000">36</span> cubic units</mark></span>
+        </div>
+        <p class="line quiet" data-worst="V = B × h = 10,000 × 100 = 1,000,000">V = B × h = 12 × 3 = 36</p>
+        <p class="note" data-worst="From the start view: 29,701 cubes you can see, 970,299 hidden.">From the start view: 24 cubes you can see, 12 hidden.</p>
+      </section>
 
-    <section class="strip-mode hunt-strip" data-mode="hunt">
-      <div class="hunt-progress">
+      <section class="mode-pane" data-mode="predict">
+        <div class="out">
+          <p class="line">Base: <span data-worst="50 × 50 = 2,500">? × ? = ?</span> cubes</p>
+          <p class="line" data-worst="2,500 × 50 layers = 125,000">? × ? layers = ?</p>
+        </div>
+        <div class="eq-stack">
+          <span>V</span><span>= l × w × h</span>
+          <span></span><span>= <span data-worst="50 × 50 × 50">? × ? × ?</span></span>
+          <span></span><span class="result">= <mark class="hl"><span data-worst="125,000">?</span> cubic units</mark></span>
+        </div>
+        <p class="line quiet" data-worst="V = B × h = 2,500 × 50 = 125,000">V = B × h = ? × ? = ?</p>
+      </section>
+
+      <section class="mode-pane hunt-out" data-mode="hunt">
+        <p class="line" data-worst="That box holds 1,000,000, not 1,000.">That box holds 30, not 24.</p>
         <p class="progress" data-worst="5 of 19 found">3 of 6 found</p>
-        <button class="btn" data-action="show-rest">Show the rest</button>
-        <button class="btn" data-action="new-hunt">New hunt</button>
-      </div>
-      <div class="shelf" id="shelf" aria-label="Found"></div>
-    </section>
+        <div class="shelf" id="shelf" aria-label="Found"></div>
+        <div class="row">
+          <button class="btn" data-action="show-rest">Show the rest</button>
+          <button class="btn" data-action="new-hunt">New hunt</button>
+        </div>
+      </section>
 
-    <section class="strip-mode" data-mode="composite">
-      <div class="eq-row r1">
-        <span class="eq"><span class="chip a">A</span> <span data-worst="100 × 100 × 100 = 1,000,000">4 × 3 × 2 = 24</span></span>
-        <span class="eq"><span class="chip b">B</span> <span data-worst="100 × 100 × 100 = 1,000,000">2 × 3 × 4 = 24</span></span>
-      </div>
-      <div class="eq-row r2">
-        <span class="eq">Total: <span data-worst="1,000,000 + 1,000,000 = 2,000,000">24 + 24 = 48</span> cubic units</span>
-      </div>
-      <div class="eq-row r3"></div>
-    </section>
+      <section class="mode-pane" data-mode="composite">
+        <div class="out">
+          <p class="line"><span class="chip a">A</span><span data-worst="100 × 100 × 100 = 1,000,000">4 × 3 × 2 = 24</span></p>
+          <p class="line"><span class="chip b">B</span><span data-worst="100 × 100 × 100 = 1,000,000">2 × 3 × 4 = 24</span></p>
+        </div>
+        <div class="eq-stack">
+          <span>Total</span><span>= <span data-worst="1,000,000 + 1,000,000">24 + 24</span></span>
+          <span></span><span class="result">= <mark class="hl"><span data-worst="2,000,000">48</span> cubic units</mark></span>
+        </div>
+      </section>
 
-    <section class="strip-mode" data-mode="missing">
-      <div class="eq-row r1">
-        <span class="eq">V = <span data-worst="1,000,000">36</span> cubic units</span>
-        <span class="eq" data-worst="10,000, 20,000, 30,000 …">12, 24, 36</span>
-      </div>
-      <div class="eq-row r2">
-        <span class="eq" data-worst="1,000,000 ÷ 10,000 = 100">36 ÷ 12 = 3</span>
-        <span class="eq">Missing side: <mark class="hl"><span data-worst="100">3</span></mark></span>
-      </div>
-      <div class="eq-row r3"></div>
-    </section>
+      <section class="mode-pane" data-mode="missing">
+        <div class="out">
+          <p class="line">V = <span data-worst="1,000,000">36</span> cubic units</p>
+          <p class="line quiet" data-worst="10,000, 20,000, 30,000 …">12, 24, 36</p>
+        </div>
+        <div class="out">
+          <p class="eq" data-worst="1,000,000 ÷ 10,000 = 100">36 ÷ 12 = 3</p>
+          <p class="result">Missing side: <mark class="hl"><span data-worst="100">3</span></mark></p>
+        </div>
+      </section>
 
-  </footer>
+    </div>
+  </aside>
 </div>
 </body>
 </html>

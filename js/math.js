@@ -63,6 +63,25 @@ export function gridStep(unitPixels, minPixels = 8) {
   return 10;
 }
 
+// Where a 3D point lands on screen in a view turned `turn` degrees toward the
+// right side and tilted `tilt` degrees down. x runs along the length, y up, z
+// toward the viewer. Returns [right, up].
+export function projectPoint([x, y, z], turn, tilt) {
+  const t = (turn * Math.PI) / 180;
+  const p = (tilt * Math.PI) / 180;
+  return [
+    x * Math.cos(t) - z * Math.sin(t),
+    -x * Math.sin(p) * Math.sin(t) + y * Math.cos(p) - z * Math.sin(p) * Math.cos(t),
+  ];
+}
+
+// How near a point is to the viewer in that view (bigger is nearer).
+export function viewDepth([x, y, z], turn, tilt) {
+  const t = (turn * Math.PI) / 180;
+  const p = (tilt * Math.PI) / 180;
+  return x * Math.sin(t) * Math.cos(p) + y * Math.sin(p) + z * Math.cos(t) * Math.cos(p);
+}
+
 // 1000000 -> "1,000,000"
 export function formatNumber(n) {
   const sign = n < 0 ? '-' : '';

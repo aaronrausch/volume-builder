@@ -1,8 +1,8 @@
-// Panel building blocks: side controls, segmented controls, the mode tab marker.
+// Panel building blocks: side controls and segmented controls.
 
 const ICONS = {
-  minus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h13"/></svg>',
-  plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h13M12 5.5v13"/></svg>',
+  minus: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10"/></svg>',
+  plus: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10M7 2v10"/></svg>',
 };
 
 const SIDE_NAMES = ['Length', 'Width', 'Height'];
@@ -23,12 +23,12 @@ export function h(tag, attrs = {}, ...children) {
   return node;
 }
 
-// − [ n ] +   with a hidden "Use 1 to 100" bubble under the field
+// − n +  in one pill, with a hidden "Use 1 to 100" bubble under it.
+// A hidden side shows "?" and locks its buttons until Reveal.
 export function stepper({ name, value, hidden = false }) {
-  const id = `num-${nextId++}`;
   const input = h('input', {
     class: `num${hidden ? ' is-hidden' : ''}`,
-    id,
+    id: `num-${nextId++}`,
     type: 'text',
     inputmode: 'numeric',
     autocomplete: 'off',
@@ -40,18 +40,15 @@ export function stepper({ name, value, hidden = false }) {
   const minus = h('button', { class: 'step', 'aria-label': `${name} down`, html: ICONS.minus, disabled: hidden });
   const plus = h('button', { class: 'step', 'aria-label': `${name} up`, html: ICONS.plus, disabled: hidden });
   const error = h('div', { class: 'field-error', role: 'status' }, 'Use 1 to 100');
-  return h('div', { class: 'stepper' }, minus, input, plus, error);
+  return h('div', { class: `stepper${hidden ? ' is-locked' : ''}` }, minus, input, plus, error);
 }
 
 // Length, Width and Height rows. hidden is a side index, "all", or -1.
 export function renderSides(container, values, hidden = -1) {
   container.replaceChildren(
-    ...values.map((value, i) => {
-      const isHidden = hidden === 'all' || hidden === i;
-      return h('div', { class: 'side-row' },
-        h('span', { class: 'side-label' }, SIDE_NAMES[i]),
-        stepper({ name: SIDE_NAMES[i], value, hidden: isHidden }));
-    }),
+    ...values.map((value, i) => h('div', { class: 'side-row' },
+      h('span', { class: 'side-label' }, SIDE_NAMES[i]),
+      stepper({ name: SIDE_NAMES[i], value, hidden: hidden === 'all' || hidden === i }))),
   );
 }
 
@@ -72,12 +69,13 @@ export function renderSidesAB(container, a, b) {
   container.replaceChildren(...cells);
 }
 
-// Segmented control. Returns { set(value, animate) }.
+// Segmented control (also the mode tabs). Returns { set(value, animate), value }.
 export function initSegmented(seg, value, onChange) {
   const thumb = h('span', { class: 'seg-thumb', 'aria-hidden': 'true' });
   seg.prepend(thumb);
   const buttons = [...seg.querySelectorAll('button')];
-  let current = value;
+  const stateAttr = seg.getAttribute('role') === 'tablist' ? 'aria-selected' : 'aria-checked';
+  let current = String(value);
 
   function place(animate) {
     const button = buttons.find((b) => b.dataset.value === current);
@@ -89,7 +87,7 @@ export function initSegmented(seg, value, onChange) {
 
   function set(next, animate = true) {
     current = String(next);
-    for (const b of buttons) b.setAttribute('aria-checked', String(b.dataset.value === current));
+    for (const b of buttons) b.setAttribute(stateAttr, String(b.dataset.value === current));
     place(animate);
   }
 
@@ -101,19 +99,17 @@ export function initSegmented(seg, value, onChange) {
     });
   }
   new ResizeObserver(() => place(false)).observe(seg);
-  set(value, false);
+  set(current, false);
   return { set, get value() { return current; } };
 }
 
-// The accent line under the active mode tab glides between tabs.
-export function placeTabMarker(nav, animate) {
-  const marker = nav.querySelector('.tab-marker');
-  const tab = nav.querySelector('[aria-selected="true"]');
-  if (!marker || !tab) return;
-  const inset = parseFloat(getComputedStyle(tab).paddingLeft);
-  marker.classList.toggle('animate', animate);
-  marker.style.width = `${tab.offsetWidth - inset * 2}px`;
-  marker.style.transform = `translateX(${tab.offsetLeft + inset}px)`;
+// Shrinks a line of math that is wider than its column (only big numbers do
+// this), so it never runs past the edge. Lines that fit are left alone.
+export function fitWidth(el) {
+  el.style.zoom = '';
+  const room = el.clientWidth;
+  const need = el.scrollWidth;
+  if (room && need > room) el.style.zoom = String(Math.floor((room / need) * 1000) / 1000);
 }
 
 // True while the teacher is typing, so shortcuts stay quiet.

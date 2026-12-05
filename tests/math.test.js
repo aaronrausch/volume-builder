@@ -16,8 +16,8 @@ test('volume', () => {
 });
 
 test('hiddenCount', () => {
-  // SPEC §10 lists 6 here, but its own formula gives (4−1)(3−1)(3−1) = 3 × 2 × 2 = 12.
-  // Counting by hand agrees: 36 cubes, 24 on the top, front or right side, 12 hidden.
+  // (4−1)(3−1)(3−1) = 3 × 2 × 2 = 12. Counting by hand agrees: 36 cubes,
+  // 24 on the top, front or right side, 12 hidden. (The spec once said 6.)
   assert.equal(hiddenCount(4, 3, 3), 12);
   assert.equal(hiddenCount(5, 1, 7), 0);
   assert.equal(hiddenCount(1, 1, 1), 0);

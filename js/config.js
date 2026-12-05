@@ -84,9 +84,20 @@ export const COLORS = {
   accent: '#A9480E',
   highlight: '#FFD84D',
 };
-// Flat face shades: top, front, side, edges
-export const FACES = {
-  normal: { top: '#D6DDEA', front: '#9AAAC4', side: '#6B7FA3', edge: '#1B2A41' },
-  accent: { top: '#F2C9AB', front: '#D98A57', side: '#A9480E', edge: '#4A1F06' },
-  highlight: { top: '#FFE99A', front: '#FFD84D', side: '#D9AE1E', edge: '#5C4600' },
+// Cube face colors by theme. Each face runs from its bottom-layer color to its
+// top-layer color, so the box glows lighter toward the top. Top, front and side
+// always stay clearly different, so every face reads.
+export const THEMES = {
+  dark: {
+    normal: { top: ['#46BFEA', '#A8F2FF'], front: ['#3540C4', '#3C8CE4'], side: ['#1D1966', '#2656B0'], edge: '#D9F4FF', glow: 'rgba(70, 150, 255, 0.55)' },
+    accent: { top: ['#FF8FC2', '#FFC9E1'], front: ['#D93C7B', '#FF5FA2'], side: ['#831C50', '#BC2F72'], edge: '#FFE3F0', glow: 'rgba(255, 79, 163, 0.5)' },
+    highlight: { top: ['#FFDB7A', '#FFF1C4'], front: ['#EFA235', '#FFD166'], side: ['#9E5C16', '#D68B28'], edge: '#FFF5DA', glow: 'rgba(255, 176, 70, 0.45)' },
+    floor: 'rgba(255, 79, 163, 0.55)',
+  },
+  light: {
+    normal: { top: ['#D3DEF3', '#EEF3FC'], front: ['#8EA3D3', '#B4C5EA'], side: ['#5B6FA6', '#7D92C6'], edge: '#1B2A41', glow: null },
+    accent: { top: ['#F2C9AB', '#FBE6D6'], front: ['#D98A57', '#E9AA80'], side: ['#A9480E', '#C46A32'], edge: '#4A1F06', glow: null },
+    highlight: { top: ['#FFE48A', '#FFF3C4'], front: ['#F5C536', '#FFD84D'], side: ['#C99A12', '#DDB12A'], edge: '#5C4600', glow: null },
+    floor: null,
+  },
 };
