@@ -176,6 +176,13 @@ export class CubeBox {
     this.hidden = new Float32Array(count);
     this.hiddenAttr = new THREE.InstancedBufferAttribute(this.hidden, 1).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('aHidden', this.hiddenAttr);
+    // Cells taken out of the box (a cut-out, or chiseled away)
+    this.removed = new Uint8Array(count);
+    // Which way the viewer looks from, per axis (x, y up, z front): 1, −1, or
+    // 0 when that axis is face-on. A cube is hidden when its neighbors on
+    // every side the viewer could see it from are all there.
+    this.view = [1, 1, 1];
+    this.noHidden = false; // a cut-out's ghost has no hidden cubes
     geometry.instanceCount = count;
 
     this.material = new THREE.ShaderMaterial({
@@ -205,20 +212,64 @@ export class CubeBox {
 
   get uniforms() { return this.material.uniforms; }
 
+  // Is cell (i, j, k) part of the box?
+  has(i, j, k) {
+    const [l, w, h] = this.size;
+    return i >= 0 && j >= 0 && k >= 0 && i < l && j < w && k < h && !this.removed[slot(i, j, k)];
+  }
+
   // Show l × w × h cubes. With animate, cubes that join or leave scale and fade.
   setSize([l, w, h], animate) {
     this.size = [l, w, h];
     const now = playback.now();
     for (let k = 0; k < L; k++) for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
       const s = slot(i, j, k);
-      const inside = i < l && j < w && k < h;
-      const target = inside ? 1 : 0;
+      const target = this.has(i, j, k) ? 1 : 0;
       if (this.p.target(s) !== target || (!animate && this.p.v[s] !== target)) {
         this.p.animate(s, target, now, animate ? DURATION.small3d : 0);
       }
-      this.hidden[s] = inside && i < l - 1 && j < w - 1 && k < h - 1 ? 1 : 0;
     }
-    this.hiddenAttr.needsUpdate = true;
+    this.findHidden();
+  }
+
+  // Takes out cells ([s, ...] slots, or none) and shows the box without them
+  setRemoved(slots, animate) {
+    this.removed.fill(0);
+    for (const s of slots ?? []) this.removed[s] = 1;
+    this.setSize(this.size, animate);
+  }
+
+  // Marks the cubes the viewer can't see. Returns true if any changed.
+  findHidden() {
+    const [l, w, h] = this.size;
+    const [vx, vy, vz] = this.view;
+    let changed = false;
+    for (let k = 0; k < h; k++) for (let j = 0; j < w; j++) for (let i = 0; i < l; i++) {
+      const s = slot(i, j, k);
+      const hidden = !this.noHidden && this.has(i, j, k)
+        && (!vx || this.has(i + vx, j, k))
+        && (!vy || this.has(i, j, k + vy))
+        && (!vz || this.has(i, j + vz, k)) ? 1 : 0;
+      if (this.hidden[s] !== hidden) {
+        this.hidden[s] = hidden;
+        changed = true;
+      }
+    }
+    // Cells outside the box are never hidden
+    if (this.lastSize && this.lastSize.some((v, a) => v > this.size[a])) {
+      for (let s = 0; s < this.hidden.length; s++) {
+        const i = s % L;
+        const j = Math.floor(s / L) % L;
+        const k = Math.floor(s / (L * L));
+        if ((i >= l || j >= w || k >= h) && this.hidden[s]) {
+          this.hidden[s] = 0;
+          changed = true;
+        }
+      }
+    }
+    this.lastSize = [...this.size];
+    if (changed) this.hiddenAttr.needsUpdate = true;
+    return changed;
   }
 
   // ---------- Build ----------
@@ -243,6 +294,7 @@ export class CubeBox {
   dropSlots(slots, duration, height) {
     const now = playback.now();
     for (const s of slots) {
+      if (this.removed[s]) continue;
       this.p.set(s, 0);
       this.p.animate(s, 1, now, duration * 0.5);
       this.drop.set(s, height);

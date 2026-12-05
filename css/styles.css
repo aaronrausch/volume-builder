@@ -92,6 +92,7 @@
   --accent-ui: #FF5FA2;
   --chip-a: #5DB6EE;
   --chip-b: #FFD166;
+  --chip-c: #8AD94A;
   --chip-text: #0A0D16;
   --cube-top: #7DD9F5;
   --cube-front: #3A6AD6;
@@ -127,6 +128,7 @@
   --accent-ui: #C46A32;
   --chip-a: #D6DDEA;
   --chip-b: #FFD84D;
+  --chip-c: #B9E08F;
   --chip-text: #1B2A41;
   --cube-top: #D6DDEA;
   --cube-front: #9AAAC4;
@@ -600,16 +602,52 @@ html:not(.ready) .stage-canvas { opacity: 0; }
 }
 
 /* Composite: Box A and Box B side by side */
-.sides-ab {
+/* Composite's box editor: a tab per box, its sides, then how it joins */
+.composer { display: flex; flex-direction: column; gap: var(--space); }
+.box-tabs { display: flex; gap: var(--gap); }
+.box-tabs button {
+  position: relative;
+  flex: 1 1 0;
+  height: calc(52 * var(--u));
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  column-gap: var(--gap);
-  row-gap: var(--space);
+  place-items: center;
+  border: var(--hair) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  transition: background-color var(--t-ui) var(--ease), border-color var(--t-ui) var(--ease), transform var(--t-ui) var(--ease);
 }
-.sides-ab .stepper { width: calc(150 * var(--u)); }
-.sides-ab .step { width: calc(40 * var(--u)); }
-.sides-ab > .chip { justify-self: center; }
+.box-tabs button:hover { background: var(--surface-hover); border-color: var(--line-strong); }
+.box-tabs button:active { transform: scale(0.98); }
+.box-tabs button[aria-selected="true"] { border-color: var(--text); box-shadow: inset 0 0 0 var(--hair) var(--text); }
+.box-tabs .chip { font-size: calc(20 * var(--u)); }
+/* C before it is added: a faint chip and a + */
+.box-tabs .box-add { display: none; }
+.box-tabs .is-empty .chip { opacity: 0.35; }
+.box-tabs .is-empty .box-add {
+  display: block;
+  position: absolute;
+  right: calc(12 * var(--u));
+  font-size: calc(22 * var(--u));
+  color: var(--muted);
+}
+.join { display: flex; flex-direction: column; gap: var(--space); transition: opacity var(--t-ui) var(--ease); }
+.join.is-off { opacity: 0; visibility: hidden; }
+.join .field.is-off { display: none; }
+.join [data-seg="face"] button { padding: 0 calc(4 * var(--u)); }
+.remove-box { align-self: flex-start; }
+.remove-box[hidden] { display: none; }
+
+/* The Composite toggle, beside the mode tabs */
+.mode-bar { display: flex; align-items: center; gap: var(--gap); }
+.composite-btn { display: inline-flex; align-items: center; gap: calc(8 * var(--u)); }
+.composite-btn svg {
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
 
 .settings {
   display: flex;
@@ -631,7 +669,15 @@ html:not(.ready) .stage-canvas { opacity: 0; }
   line-height: 1;
 }
 .chip.b { background: var(--chip-b); }
+.chip.c { background: var(--chip-c); }
+/* A cut-out: an outlined chip, like the ghost of the piece taken away.
+   On the light page the pale chip colors are deepened to stay readable. */
+.chip.cut, .box-tag.cut { --ink: var(--chip-a); --cut-ink: var(--ink); }
+.chip.b.cut, .box-tag.cut[data-tag="B"] { --ink: var(--chip-b); }
+.chip.c.cut, .box-tag.cut[data-tag="C"] { --ink: var(--chip-c); }
+:root[data-theme="light"] :is(.chip.cut, .box-tag.cut) { --cut-ink: color-mix(in oklab, var(--ink) 40%, var(--chip-text)); }
 :root[data-theme="light"] .chip { box-shadow: inset 0 0 0 var(--hair) var(--line-strong); }
+.chip.cut, :root[data-theme="light"] .chip.cut { background: transparent; color: var(--cut-ink); box-shadow: inset 0 0 0 max(1.5px, 0.09em) currentColor; }
 
 /* ---------- What the class reads (right rail) ---------- */
 
@@ -886,7 +932,10 @@ html:not(.ready) .stage-canvas { opacity: 0; }
 }
 .stage-q { font-size: var(--fs-q); font-weight: 600; fill: var(--side, var(--highlight)); }
 .box-tag rect { fill: var(--chip-a); }
-.box-tag.b rect { fill: var(--chip-b); }
+.box-tag[data-tag="B"] rect { fill: var(--chip-b); }
+.box-tag[data-tag="C"] rect { fill: var(--chip-c); }
+.box-tag.cut rect { fill: var(--bg-2); stroke: var(--cut-ink); stroke-width: max(2px, calc(3 * var(--u))); stroke-dasharray: calc(7 * var(--u)) calc(5 * var(--u)); }
+.box-tag.cut text { fill: var(--cut-ink); }
 :root[data-theme="light"] .box-tag rect { stroke: var(--line-strong); stroke-width: 1; }
 .box-tag text { font-size: var(--fs-tag); font-weight: 600; fill: var(--chip-text); }
 

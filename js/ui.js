@@ -193,23 +193,6 @@ export function renderSides(container, values, hidden = -1) {
   );
 }
 
-// Composite: one label column, then Box A and Box B side by side.
-export function renderSidesAB(container, a, b) {
-  const cells = [
-    h('span'),
-    h('span', { class: 'chip a', 'aria-label': 'Box A' }, 'A'),
-    h('span', { class: 'chip b', 'aria-label': 'Box B' }, 'B'),
-  ];
-  SIDE_NAMES.forEach((name, i) => {
-    cells.push(
-      h('span', { class: `side-label ${DIMS[i]}` }, name),
-      stepper({ name: `Box A ${name}`, value: a[i] }),
-      stepper({ name: `Box B ${name}`, value: b[i] }),
-    );
-  });
-  container.replaceChildren(...cells);
-}
-
 // Segmented control (also the mode tabs). Returns { set(value, animate),
 // value, setDisabled(value, on) }. With repeat, clicking the chosen option
 // calls onChange again (Missing side hides the same side again).

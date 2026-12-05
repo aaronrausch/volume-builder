@@ -1,61 +1,611 @@
-// Composite mode: two boxes joined into one shape. Box A uses the normal
-// colors and Box B the highlight colors, each with a large "A" or "B" label.
-// B attaches to A's right, back or top. Split slides B away and back. Build
-// builds A, then B.
+// Composite: shapes made of up to three boxes, A, B and C, joined on any side
+// or cut out of A. The Composite toggle turns it on in Build, Predict and
+// Missing side; each has its own panel here. The shapes themselves (placing,
+// checking, random shapes) live in composite.js.
+//
+// Box A uses the box colors, B the partner colors and C the third colors,
+// each with a large A, B or C tag on the stage. A cut-out shows as a
+// see-through ghost of the piece taken away, in its notch.
 
-import { BUILD, DEFAULTS, MAX_SIDE, SPEEDS } from '../config.js';
+import { BUILD, DIFFICULTY, MAX_SIDE, SPEEDS } from '../config.js';
 import { buildTimeline } from '../math.js';
-import { reducedMotion } from '../anim.js';
-import { h, readSides, createReadout, initSegmented, plural, prompt, workRow, card } from '../ui.js';
+import { tween, reducedMotion } from '../anim.js';
+import { h, readSides, createReadout, initSegmented, plural, prompt, workRow, card, DIMS } from '../ui.js';
+import { placeParts, compositeVolume, sizeLimits, isValid, findSpot, randomComposite, TAGS } from '../composite.js';
 import * as sound from '../sound.js';
 
-const chip = (name) => h('span', { class: `chip ${name.toLowerCase()}`, 'aria-label': `Box ${name}` }, name);
+const IDS = ['main', 'b', 'c'];
+const COLORS = ['normal', 'highlight', 'third'];
+const AWAY = { right: [1, 0, 0], left: [-1, 0, 0], back: [0, 0, -1], front: [0, 0, 1], top: [0, 1, 0] };
+const vol = ([l, w, hh]) => l * w * hh;
+const copy = (boxes) => boxes.map((b) => ({ ...b, size: [...b.size] }));
+const chip = (i, cut = false) => h('span', { class: `chip ${TAGS[i].toLowerCase()}${cut ? ' cut' : ''}`, 'aria-label': `Box ${TAGS[i]}` }, TAGS[i]);
 
-export function createCompositeMode({ stage, controls, out, getSpeed, getUnits }) {
-  const grid = controls.querySelector('[data-sides-ab]');
-  // In page order: A length, B length, A width, B width, A height, B height
-  const steppers = [...grid.querySelectorAll('.stepper')];
-  const buildBtn = controls.querySelector('[data-action="build"]');
-  const splitBtn = controls.querySelector('[data-toggle="split"]');
-  const attachSeg = initSegmented(controls.querySelector('[data-seg="attach"]'), DEFAULTS.composite.attach, () => onAttach());
+export const START_BOXES = [{ size: [4, 3, 2] }, { size: [2, 3, 4], to: 0, face: 'right', slide: 'start', cut: false }];
 
-  // ---------- The lines ----------
+// ---------- What the stage draws ----------
 
-  const r = createReadout(out, getUnits);
-  const answer = card({
-    label: 'Total',
-    value: r.num('V'),
-    unit: r.word((v, u) => plural(v.V, ...u.volume)),
-    work: [r.num('Va'), ' + ', r.num('Vb')],
-    kind: 'answer is-off',
+// cut: how many cut-outs are taken out of A so far (all of them, unless a
+// build is under way); a taken-out piece shows as a ghost in its notch,
+// except the one numbered solid, which shows in its own color just before it
+// goes. split: B and C stand apart from A, along the side they join (a
+// cut-out lifts out of its notch).
+export function stageShapes(boxes, { split = false, cut = Infinity, solid = -1 } = {}) {
+  const parts = placeParts(boxes);
+  let n = 0;
+  const rank = parts.map((p) => (p.cut ? n++ : -1));
+  const gap = Math.max(1.5, 0.1 * Math.max(...parts.flatMap((p) => p.size)));
+  const moved = parts.map(() => [0, 0, 0]);
+  if (split) {
+    parts.forEach((p, i) => {
+      if (i === 0) return;
+      const base = p.cut ? [0, 0, 0] : moved[p.to];
+      moved[i] = base.map((v, k) => v + AWAY[p.face][k] * gap);
+    });
+  }
+  const notches = parts.filter((p, i) => p.cut && rank[i] < cut).map((p) => ({ at: p.at, size: p.size }));
+  return parts.flatMap((p, i) => {
+    if (p.cut && rank[i] >= cut) return [];
+    return [{
+      id: IDS[i], at: p.at.map((v, k) => v + moved[i][k]), size: p.size, colors: COLORS[i], tag: p.tag,
+      holes: i === 0 ? notches : undefined, cut: p.cut, ghost: p.cut && rank[i] !== solid,
+    }];
   });
-  r.step(answer.querySelector('.card-work'), 'sum');
-  r.step(answer.querySelector('.card-value'), 'total');
-  out.append(
-    prompt('What is the total volume?'),
-    answer,
-    h('div', { class: 'work-list' },
-      r.step(workRow(null, chip('A'), r.side('la', 0), ' × ', r.side('wa', 1), ' × ', r.side('ha', 2), ' = ', r.num('Va')), 'a'),
-      r.step(workRow(null, chip('B'), r.side('lb', 0), ' × ', r.side('wb', 1), ' × ', r.side('hb', 2), ' = ', r.num('Vb')), 'b')),
-  );
-  const STEPS = ['a', 'b', 'total', 'sum'];
+}
 
-  let split = false;
-  let building = false;
-  let active = false;
-  let timers = [];
+// Builds the shape on the stage: A, then each joined box as the one before
+// lands, then each cut-out: its cubes take its own color, then turn to a
+// ghost, taken away. onPart(i) as box i is done, onDone() at the end.
+// Returns { cancel() }.
+function runBuild({ stage, boxes, speed, onPart, onDone }) {
+  const parts = placeParts(boxes);
+  const joined = parts.map((_, i) => i).filter((i) => !parts[i].cut);
+  const cuts = parts.map((_, i) => i).filter((i) => parts[i].cut);
+  stage.setShapes(stageShapes(boxes, { cut: 0 }));
+  const style = stage.style;
+  const plans = joined.map((i) => buildTimeline(parts[i].size, style));
+  const waits = [];
+  let wait = 0;
+  plans.forEach((plan, k) => {
+    waits.push(wait);
+    wait += plan.total - BUILD.end - (plans[k + 1]?.lead ?? 0);
+  });
+  const total = waits[waits.length - 1] + plans[plans.length - 1].total;
+  const k = (SPEEDS[speed] ?? 1) * Math.min(1, BUILD.maxSeconds / total);
+  const quiet = reducedMotion();
   let stops = [];
+  let left = joined.length;
+  let over = false;
+  const later = [];
+  // Steps after the builds run on the playback clock, so Pause holds them too
+  const after = (ms, fn) => later.push(tween(quiet ? 0 : ms, () => {}, { play: true, onDone: () => { if (!over) fn(); } }));
 
-  function boxes() {
-    const v = readSides(grid);
-    return [[v[0], v[2], v[4]], [v[1], v[3], v[5]]];
+  function finish() {
+    over = true;
+    for (const stop of stops) stop();
+    stops = [];
+    onDone();
   }
 
-  function values() {
-    const [[la, wa, ha], [lb, wb, hb]] = boxes();
-    const Va = la * wa * ha;
-    const Vb = lb * wb * hb;
-    return { la, wa, ha, Va, lb, wb, hb, Vb, V: Va + Vb };
+  function cutAway(n) {
+    if (n >= cuts.length) {
+      finish();
+      return;
+    }
+    // The cut-out's cubes take its own color in A's place...
+    stage.setShapes(stageShapes(boxes, { cut: n + 1, solid: n }), { animate: false });
+    if (!quiet) sound.thump();
+    after(650, () => {
+      // ...then go to a ghost: taken away
+      stage.setShapes(stageShapes(boxes, { cut: n + 1 }));
+      if (!quiet) sound.low();
+      onPart(cuts[n]);
+      after(450, () => cutAway(n + 1));
+    });
+  }
+
+  joined.forEach((i, n) => {
+    stage.build({
+      id: IDS[i],
+      speed: k,
+      wait: waits[n],
+      onEvent(event) {
+        if (over) return;
+        if (!quiet) {
+          const stop = sound.forBuild(event, style);
+          if (stop) stops.push(stop);
+        }
+        if (event.type === 'done') {
+          onPart(i);
+          left -= 1;
+          if (left === 0) {
+            if (cuts.length) after(300, () => cutAway(0));
+            else finish();
+          }
+        } else if (event.type === 'cancel') {
+          cancel();
+        }
+      },
+    });
+  });
+
+  function cancel() {
+    if (over) return;
+    over = true;
+    for (const t of later) t.cancel();
+    for (const stop of stops) stop();
+    stops = [];
+    for (const i of joined) stage.cancelBuild(IDS[i]);
+    onDone(true);
+  }
+  return { cancel, get over() { return over; } };
+}
+
+// ---------- The lines on the right ----------
+
+// The total card, then one line per box: A 4 × 3 × 2 = 24. Rebuilt when the
+// shape gains or loses a box, or a box turns into a cut-out.
+function createCompositeLines(out, getUnits, { ask }) {
+  let r = null;
+  let answer = null;
+  let key = '';
+  let values = {};
+
+  function valuesFor(boxes) {
+    const v = {};
+    boxes.forEach((b, i) => {
+      [v[`l${i}`], v[`w${i}`], v[`h${i}`]] = b.size;
+      v[`V${i}`] = vol(b.size);
+    });
+    v.V = compositeVolume(placeParts(boxes));
+    return v;
+  }
+
+  function render(boxes) {
+    const next = boxes.map((b) => (b.cut ? 'c' : 'j')).join('');
+    if (next === key) return false;
+    key = next;
+    out.replaceChildren();
+    r = createReadout(out, getUnits);
+    // Total = 24 + 24 − 6, a + for each box joined and a − for each cut out
+    const sum = [];
+    boxes.forEach((b, i) => {
+      if (i > 0) sum.push(b.cut ? ' − ' : ' + ');
+      sum.push(r.num(`V${i}`));
+    });
+    answer = card({ label: 'Total', value: r.num('V'), unit: r.word((v, u) => plural(v.V, ...u.volume)), work: sum, kind: 'answer is-off' });
+    r.step(answer.querySelector('.card-work'), 'sum');
+    r.step(answer.querySelector('.card-value'), 'total');
+    out.append(
+      prompt(ask),
+      answer,
+      h('div', { class: 'work-list' }, ...boxes.map((b, i) => r.step(
+        workRow(null, chip(i, b.cut), r.side(`l${i}`, 0), ' × ', r.side(`w${i}`, 1), ' × ', r.side(`h${i}`, 2), ' = ', r.num(`V${i}`)),
+        `b${i}`,
+      ))),
+    );
+    r.set(values);
+    requestAnimationFrame(r.fit);
+    return true;
+  }
+
+  const steps = (boxes) => [...boxes.map((_, i) => `b${i}`), 'sum', 'total'];
+
+  return {
+    // Everything showing, counting to this shape's numbers
+    showAll(boxes, animate) {
+      const fresh = render(boxes);
+      values = valuesFor(boxes);
+      r.mask(false);
+      r.set(values, animate && !fresh);
+      r.show(steps(boxes));
+      answer.classList.remove('is-off');
+    },
+    // Predict before Reveal: the boxes' sides show, every volume reads "?"
+    cover(boxes) {
+      render(boxes);
+      values = valuesFor(boxes);
+      r.mask(false);
+      r.set(values);
+      r.show(true, false);
+      r.show([...boxes.map((_, i) => `b${i}`), 'total']);
+      for (const el of out.querySelectorAll('.work-list .n:not(.len):not(.wid):not(.hgt), .card-value .n')) el.textContent = '?';
+      answer.classList.add('is-off');
+    },
+    // A build starts: the lines fade away
+    start(boxes) {
+      render(boxes);
+      values = valuesFor(boxes);
+      r.set(values);
+      r.show(true, false);
+      answer.classList.add('is-off');
+    },
+    // Box i is in place: its line appears
+    part(i) {
+      r.set(values);
+      r.show([`b${i}`]);
+    },
+    // Then the sum, and the highlighter fills the card
+    end(boxes, onAnswer) {
+      const quiet = reducedMotion();
+      const stagger = quiet ? 0 : 170;
+      setTimeout(() => r.show(['sum']), stagger);
+      setTimeout(() => r.show(['total']), 2 * stagger);
+      setTimeout(() => {
+        answer.classList.remove('is-off');
+        onAnswer?.();
+      }, 2 * stagger + (quiet ? 0 : 120));
+    },
+    fit: () => r?.fit(),
+    setUnits: () => r?.refresh(),
+  };
+}
+
+// ---------- The box editor (Build) ----------
+
+// Tabs for A, B and C (+ adds C), the selected box's sides, and how it
+// joins: on which box, which side, and where along it; or cut out of A.
+// Choices that would make boxes overlap are turned off.
+function createComposer(root, { onChange }) {
+  const tabs = [...root.querySelectorAll('[data-box]')];
+  const sidesBox = root.querySelector('[data-sides="composer"]');
+  const steppers = [...sidesBox.querySelectorAll('.stepper')];
+  const joinBox = root.querySelector('.join');
+  const toField = root.querySelector('.to-field');
+  const removeBtn = root.querySelector('[data-action="remove"]');
+  const slideButtons = [...root.querySelectorAll('[data-seg="slide"] button')];
+  const SLIDE_WORDS = {
+    right: ['Front', 'Middle', 'Back'], left: ['Front', 'Middle', 'Back'],
+    back: ['Left', 'Middle', 'Right'], front: ['Left', 'Middle', 'Right'],
+    top: ['Back', 'Middle', 'Front'],
+  };
+  let boxes = copy(START_BOXES);
+  let sel = 0;
+
+  const howSeg = initSegmented(root.querySelector('[data-seg="how"]'), 'join', (v) => change({ cut: v === 'cut' }));
+  const toSeg = initSegmented(root.querySelector('[data-seg="to"]'), '0', (v) => change({ to: Number(v) }));
+  const faceSeg = initSegmented(root.querySelector('[data-seg="face"]'), 'right', (v) => change({ face: v }));
+  const slideSeg = initSegmented(root.querySelector('[data-seg="slide"]'), 'start', (v) => change({ slide: v }));
+
+  // A cut-out fits inside A and leaves a notch: it can match A on one side,
+  // but a cut as long and as tall as A (say) would only leave a smaller box
+  function fitCut(next, i) {
+    const a = next[0].size;
+    const size = next[i].size.map((v, k) => Math.min(v, a[k]));
+    const full = () => [0, 1, 2].filter((k) => size[k] === a[k] && a[k] > 1);
+    while (full().length > 1) {
+      const k = full().reduce((m, j) => (size[j] > size[m] ? j : m));
+      size[k] -= 1;
+    }
+    if (size.every((v, k) => v === a[k])) {
+      const k = size.indexOf(Math.max(...size));
+      size[k] = Math.max(1, size[k] - 1);
+    }
+    next[i].size = size;
+  }
+
+  // Sides that are too big for their box shrink, and boxes that would
+  // overlap move to the first free spot. Returns the sound shape, or null.
+  function settle(next, first) {
+    for (let i = 1; i < next.length; i++) {
+      if (next[i].cut) fitCut(next, i);
+      if (!next[i].cut && next[next[i].to]?.cut) next[i].to = 0;
+      const limits = sizeLimits(next, i, MAX_SIDE);
+      next[i].size = next[i].size.map((v, k) => Math.min(v, limits[k]));
+    }
+    if (isValid(next)) return next;
+    const order = [first, ...next.map((_, i) => i).filter((i) => i > 0 && i !== first)].filter((i) => i > 0);
+    for (const i of order) {
+      const spot = findSpot(next, i);
+      if (spot) Object.assign(next[i], spot);
+      if (isValid(next)) return next;
+    }
+    return null;
+  }
+
+  function change(patch) {
+    const next = copy(boxes);
+    Object.assign(next[sel], patch);
+    const done = settle(next, sel);
+    if (done) boxes = done;
+    show();
+    onChange();
+  }
+
+  function onSides() {
+    const next = copy(boxes);
+    next[sel].size = readSides(sidesBox);
+    const done = settle(next, sel);
+    if (done) boxes = done;
+    show();
+    onChange();
+  }
+
+  function select(i) {
+    if (i === 2 && boxes.length < 3) {
+      // + C: a small box in the first free spot
+      for (const size of [[2, 2, 2], [1, 1, 1]]) {
+        const next = [...copy(boxes), { size, to: 0, face: 'left', slide: 'start', cut: false }];
+        const spot = findSpot(next, 2);
+        if (spot) {
+          Object.assign(next[2], spot);
+          boxes = next;
+          break;
+        }
+      }
+      if (boxes.length < 3) return;
+      onChange();
+    }
+    sel = i;
+    show();
+  }
+
+  function remove() {
+    if (boxes.length < 3) return;
+    boxes = boxes.slice(0, 2);
+    sel = 1;
+    show();
+    onChange();
+  }
+
+  // Is the selected box sound with this patch (after settling sizes)?
+  const works = (patch) => {
+    const next = copy(boxes);
+    Object.assign(next[sel], patch);
+    for (let i = 1; i < next.length; i++) if (next[i].cut) fitCut(next, i);
+    return isValid(next);
+  };
+
+  // The panel shows the selected box
+  function show() {
+    tabs.forEach((tab, i) => {
+      tab.setAttribute('aria-selected', String(i === sel));
+      tab.classList.toggle('is-empty', i >= boxes.length);
+      tab.querySelector('.chip').classList.toggle('cut', Boolean(boxes[i]?.cut));
+    });
+    const box = boxes[sel];
+    const limits = sizeLimits(boxes, sel, MAX_SIDE);
+    steppers.forEach((s, k) => {
+      s.setMax(limits[k]);
+      s.setValue(box.size[k], { silent: true });
+    });
+    joinBox.classList.toggle('is-off', sel === 0);
+    if (sel === 0) return;
+    howSeg.set(box.cut ? 'cut' : 'join');
+    toField.classList.toggle('is-off', sel < 2 || box.cut);
+    toSeg.set(String(box.to ?? 0));
+    toSeg.setDisabled('1', Boolean(boxes[1].cut));
+    faceSeg.set(box.face);
+    slideSeg.set(box.slide);
+    SLIDE_WORDS[box.face].forEach((word, k) => { slideButtons[k].textContent = word; });
+    slideSeg.set(box.slide, false);
+    // Turn off the choices that can't work
+    for (const face of ['right', 'left', 'back', 'front', 'top']) {
+      faceSeg.setDisabled(face, face !== box.face && !['start', 'middle', 'end'].some((slide) => works({ face, slide })));
+    }
+    for (const slide of ['start', 'middle', 'end']) slideSeg.setDisabled(slide, slide !== box.slide && !works({ slide }));
+    howSeg.setDisabled('cut', !box.cut && (boxes.some((b, i) => i !== sel && b.to === sel && !b.cut && i > sel)));
+    removeBtn.hidden = sel !== 2;
+  }
+
+  tabs.forEach((tab, i) => tab.addEventListener('click', () => select(i)));
+  removeBtn.addEventListener('click', remove);
+  show();
+
+  return {
+    get boxes() { return boxes; },
+    set(next) {
+      boxes = copy(next);
+      sel = Math.min(sel, boxes.length - 1);
+      show();
+    },
+    onSides,
+    // Tab cycles through the boxes' tabs from the keyboard (left to the browser)
+    show,
+  };
+}
+
+// ---------- Build ----------
+
+export function createCompositeBuild({ stage, controls, out, getSpeed, getUnits }) {
+  const buildBtn = controls.querySelector('[data-action="build"]');
+  const splitBtn = controls.querySelector('[data-toggle="split"]');
+  const randomBtn = controls.querySelector('[data-action="random"]');
+  const resetBtn = controls.querySelector('[data-action="reset"]');
+  const lines = createCompositeLines(out, getUnits, { ask: 'What is the total volume?' });
+  const composer = createComposer(controls.querySelector('[data-composer]'), { onChange: () => update() });
+  let split = false;
+  let run = null;
+  let active = false;
+
+  const shapes = () => stageShapes(composer.boxes, { split });
+
+  function stopRun() {
+    run?.cancel();
+    run = null;
+  }
+
+  function update(animate = true) {
+    if (!active) return;
+    stopRun();
+    stage.setShapes(shapes());
+    lines.showAll(composer.boxes, animate);
+  }
+
+  function build() {
+    if (!active) return;
+    stopRun();
+    if (split) setSplit(false, false);
+    const boxes = composer.boxes;
+    lines.start(boxes);
+    run = runBuild({
+      stage,
+      boxes,
+      speed: getSpeed(),
+      onPart: (i) => lines.part(i),
+      onDone: (cancelled) => {
+        run = null;
+        if (cancelled) {
+          stage.setShapes(shapes());
+          lines.showAll(boxes, true);
+        } else {
+          lines.end(boxes, () => { if (!reducedMotion()) sound.chime(); });
+        }
+      },
+    });
+  }
+
+  function setSplit(on, redraw = true) {
+    split = on;
+    splitBtn.setAttribute('aria-pressed', String(split));
+    splitBtn.textContent = split ? 'Join' : 'Split';
+    if (redraw) update();
+  }
+
+  function random() {
+    if (!active) return;
+    let next;
+    const before = JSON.stringify(composer.boxes);
+    for (let i = 0; i < 10; i++) {
+      next = randomComposite(Math.random, { min: 1, max: 6 });
+      if (JSON.stringify(next) !== before) break;
+    }
+    composer.set(next);
+    update();
+  }
+
+  buildBtn.addEventListener('click', build);
+  splitBtn.addEventListener('click', () => setSplit(!split));
+  randomBtn.addEventListener('click', random);
+  resetBtn.addEventListener('click', () => {
+    composer.set(START_BOXES);
+    if (split) setSplit(false, false);
+    update();
+    stage.setView('start');
+  });
+
+  return {
+    enter() {
+      active = true;
+      stage.setShapes(shapes());
+      lines.showAll(composer.boxes, false);
+      requestAnimationFrame(lines.fit);
+    },
+    leave() {
+      stopRun();
+      active = false;
+    },
+    onSides(event) {
+      if (!active || !controls.contains(event.target)) return;
+      composer.onSides();
+    },
+    keys: { ' ': build, l: () => active && setSplit(!split), r: random },
+    setUnits: lines.setUnits,
+  };
+}
+
+// ---------- Predict ----------
+
+export function createCompositePredict({ stage, controls, out, timer, getSpeed, getUnits, getDifficulty }) {
+  const revealBtn = controls.querySelector('[data-action="reveal"]');
+  const randomBtn = controls.querySelector('[data-action="random"]');
+  const kindSeg = initSegmented(controls.querySelector('[data-seg="kind"]'), 'any', () => newShape());
+  timer.addControls(controls);
+  const lines = createCompositeLines(out, getUnits, { ask: 'What is the total volume?' });
+  let dealt = getDifficulty(); // the difficulty this shape was dealt at
+  let boxes = randomComposite(Math.random, DIFFICULTY[dealt], 'any');
+  let run = null;
+  let active = false;
+
+  function stopRun() {
+    run?.cancel();
+    run = null;
+  }
+
+  function cover() {
+    stopRun();
+    lines.cover(boxes);
+    if (active) stage.setShapes(stageShapes(boxes));
+  }
+
+  function newShape() {
+    if (!active) return;
+    const before = JSON.stringify(boxes);
+    dealt = getDifficulty();
+    for (let i = 0; i < 10; i++) {
+      boxes = randomComposite(Math.random, DIFFICULTY[dealt], kindSeg.value);
+      if (JSON.stringify(boxes) !== before) break;
+    }
+    timer.stop();
+    cover();
+  }
+
+  function reveal() {
+    if (!active) return;
+    stopRun();
+    timer.stop();
+    lines.start(boxes);
+    run = runBuild({
+      stage,
+      boxes,
+      speed: getSpeed(),
+      onPart: (i) => lines.part(i),
+      onDone: (cancelled) => {
+        run = null;
+        if (cancelled) lines.showAll(boxes, true);
+        else lines.end(boxes, () => { if (!reducedMotion()) sound.chime(); });
+      },
+    });
+  }
+
+  revealBtn.addEventListener('click', reveal);
+  randomBtn.addEventListener('click', newShape);
+  cover();
+
+  return {
+    enter() {
+      active = true;
+      // The difficulty changed in another mode: a new shape to match
+      if (dealt !== getDifficulty()) newShape();
+      else stage.setShapes(stageShapes(boxes));
+      requestAnimationFrame(lines.fit);
+    },
+    leave() {
+      stopRun();
+      timer.stop();
+      active = false;
+      cover();
+    },
+    onSides() {},
+    onDifficulty: newShape,
+    keys: { ' ': reveal, r: newShape, t: () => timer.toggle() },
+    stopTimer: () => timer.stop(),
+    setUnits: lines.setUnits,
+  };
+}
+
+// ---------- Missing side ----------
+
+// The total is given, and every side but one. Reveal works the missing
+// box's volume out from the total, then the side from the volume.
+export function createCompositeMissing({ stage, controls, out, getSpeed, getUnits, getDifficulty }) {
+  const revealBtn = controls.querySelector('[data-action="reveal"]');
+  const newBtn = controls.querySelector('[data-action="new-problem"]');
+  const kindSeg = initSegmented(controls.querySelector('[data-seg="kind"]'), 'any', () => newProblem());
+  let dealt = getDifficulty();
+  let problem = makeProblem(DIFFICULTY[dealt], 'any');
+  let r = null;
+  let answer = null;
+  let active = false;
+  let buildRun = null;
+  let stopSound = () => {};
+  let timers = [];
+
+  function makeProblem(range, kind) {
+    const boxes = randomComposite(Math.random, range, kind);
+    const box = Math.floor(Math.random() * boxes.length);
+    const axis = Math.floor(Math.random() * 3);
+    return { boxes, box, axis };
   }
 
   function clearTimers() {
@@ -63,146 +613,124 @@ export function createCompositeMode({ stage, controls, out, getSpeed, getUnits }
     timers = [];
   }
 
-  function showAll(animate) {
+  // The lines: the total (given), one line per box with "?" for the missing
+  // side and its box's volume, then the two steps that find it
+  function render() {
+    const { boxes, box: m, axis } = problem;
+    const parts = placeParts(boxes);
+    const total = compositeVolume(parts);
+    const sign = (i) => (i === 0 || !boxes[i].cut ? 1 : -1);
+    out.replaceChildren();
+    r = createReadout(out, getUnits);
+    const given = createReadout(out, getUnits);
+    const values = { total, Vm: vol(boxes[m].size), side: boxes[m].size[axis] };
+    answer = card({ label: 'Total', value: given.num('total'), unit: given.word((v, u) => plural(v.total, ...u.volume)), kind: 'given' });
+    const rows = boxes.map((b, i) => {
+      const sides = b.size.map((v, k) => {
+        if (i === m && k === axis) return r.side('side', k);
+        values[`s${i}${k}`] = v;
+        return given.side(`s${i}${k}`, k);
+      });
+      values[`V${i}`] = vol(b.size);
+      const V = i === m ? r.num('Vm') : given.num(`V${i}`);
+      return workRow(null, chip(i, b.cut), sides[0], ' × ', sides[1], ' × ', sides[2], ' = ', V);
+    });
+    // The missing box's volume from the total: take away the other boxes
+    // joined, add back the ones cut out (or the other way round for a cut-out)
+    const others = boxes.map((_, i) => i).filter((i) => i !== m);
+    const fromTotal = sign(m) > 0
+      ? [given.num('total'), ...others.flatMap((i) => [sign(i) > 0 ? ' − ' : ' + ', given.num(`V${i}`)])]
+      : [...others.flatMap((i, n) => [n === 0 ? '' : sign(i) > 0 ? ' + ' : ' − ', given.num(`V${i}`)]), ' − ', given.num('total')];
+    const [p, q] = [0, 1, 2].filter((k) => k !== axis);
+    values[`p`] = boxes[m].size[p];
+    values[`q`] = boxes[m].size[q];
+    out.append(
+      prompt('What is the missing side?'),
+      answer,
+      h('div', { class: 'work-list' }, ...rows,
+        r.step(workRow(h('span', {}, 'Box ', chip(m, boxes[m].cut)), ...fromTotal, ' = ', r.num('Vm')), 'vol'),
+        r.step(workRow(null, r.num('Vm'), ' ÷ (', given.side('p', p), ' × ', given.side('q', q), ') = ', r.side('side', axis)), 'side')),
+    );
+    given.set(values);
+    r.set(values);
+    r.mask(true);
+    requestAnimationFrame(() => { r.fit(); given.fit(); });
+  }
+
+  function cover() {
+    stopReveal();
+    render();
+    if (active) stage.setShapes(stageShapes(problem.boxes));
+  }
+
+  function stopReveal() {
     clearTimers();
-    r.set(values(), animate);
-    r.show(STEPS);
-    answer.classList.remove('is-off');
+    buildRun?.cancel?.();
+    buildRun = null;
+    stopSound();
+    stopSound = () => {};
   }
 
-  // ---------- The shape ----------
-
-  // On top, B can't be longer or wider than A, so nothing hangs over the edge
-  function fitB() {
-    const [a] = boxes();
-    const top = attachSeg.value === 'top';
-    steppers[1].setMax(top ? a[0] : MAX_SIDE);
-    steppers[3].setMax(top ? a[1] : MAX_SIDE);
-  }
-
-  function shapes() {
-    const [a, b] = boxes();
-    const attach = attachSeg.value;
-    // Right: on the floor against A's right face, lined up with A's front edge.
-    // Back: on the floor against A's back face, lined up with A's left edge.
-    // Top: on A, lined up with A's back-left corner.
-    const at = { right: [a[0], 0, a[1] - b[1]], back: [0, 0, -b[1]], top: [0, a[2], 0] }[attach];
-    if (split) {
-      // 1.5 units apart, more for big boxes so the gap stays clear
-      const gap = Math.max(1.5, 0.1 * Math.max(...a, ...b));
-      const away = { right: [1, 0, 0], back: [0, 0, -1], top: [0, 1, 0] }[attach];
-      for (let i = 0; i < 3; i++) at[i] += away[i] * gap;
+  function newProblem() {
+    if (!active) return;
+    const before = JSON.stringify(problem.boxes);
+    dealt = getDifficulty();
+    for (let i = 0; i < 10; i++) {
+      problem = makeProblem(DIFFICULTY[dealt], kindSeg.value);
+      if (JSON.stringify(problem.boxes) !== before) break;
     }
-    return [
-      { id: 'main', at: [0, 0, 0], size: a, tag: 'A' },
-      { id: 'b', at, size: b, colors: 'highlight', tag: 'B' },
-    ];
+    cover();
   }
 
-  function stopBuild() {
-    for (const stop of stops) stop();
-    stops = [];
-    building = false;
-  }
-
-  // Ends a build early: both boxes finish at once
-  function cancel() {
-    if (!building) return;
-    building = false;
-    stage.cancelBuild('main');
-    stage.cancelBuild('b');
-    stopBuild();
-  }
-
-  // ---------- Build ----------
-
-  function build() {
+  // The box with the missing side builds again, then the steps appear
+  function reveal() {
     if (!active) return;
-    cancel();
-    clearTimers();
-    r.show(STEPS, false);
-    answer.classList.add('is-off');
-    stage.setShapes(shapes());
-    const style = stage.style;
-    const [a, b] = boxes();
-    const planA = buildTimeline(a, style);
-    const planB = buildTimeline(b, style);
-    // B starts as A's last layer lands. Together they stay within the usual
-    // time for one build, so they speed up a little when both are long.
-    const wait = planA.total - BUILD.end - planB.lead;
-    const total = wait + planB.total;
-    const speed = (SPEEDS[getSpeed()] ?? 1) * Math.min(1, BUILD.maxSeconds / total);
+    stopReveal();
+    render();
+    stage.setShapes(stageShapes(problem.boxes));
     const quiet = reducedMotion();
-    const onEvent = (name) => (event) => {
-      if (!quiet) {
-        const stop = sound.forBuild(event, style);
-        if (stop) stops.push(stop);
-      }
-      if (event.type === 'cancel') {
-        if (building) cancel();
-        showAll(true);
-      } else if (event.type === 'done') {
-        r.set(values());
-        r.show([name]);
-        if (name === 'b') {
-          building = false;
-          // Then the total, and the highlighter fills its card
-          const stagger = quiet ? 0 : 170;
-          timers.push(setTimeout(() => r.show(['sum']), stagger));
-          timers.push(setTimeout(() => r.show(['total']), 2 * stagger));
-          timers.push(setTimeout(() => answer.classList.remove('is-off'), 2 * stagger + (quiet ? 0 : 120)));
-        }
-      }
+    const stagger = quiet ? 0 : 420;
+    const showSteps = () => {
+      r.mask(false);
+      r.show(['vol']);
+      timers.push(setTimeout(() => r.show(['side']), stagger));
+      timers.push(setTimeout(() => { if (!quiet) sound.chime(); }, stagger + 120));
     };
-    building = true;
-    stage.build({ id: 'main', speed, onEvent: onEvent('a') });
-    stage.build({ id: 'b', speed, wait, onEvent: onEvent('b') });
+    buildRun = stage.build({
+      id: IDS[problem.box],
+      speed: SPEEDS[getSpeed()] ?? 1,
+      onEvent(event) {
+        if (!quiet) stopSound = sound.forBuild(event, stage.style) ?? stopSound;
+        if (event.type === 'done' || event.type === 'cancel') {
+          buildRun = null;
+          showSteps();
+        }
+      },
+    });
+    if (!buildRun) showSteps();
   }
 
-  // ---------- Wiring ----------
-
-  function update(animate = true) {
-    if (!active) return;
-    cancel();
-    fitB();
-    stage.setShapes(shapes());
-    showAll(animate);
-  }
-
-  function onAttach() {
-    update();
-  }
-
-  function toggleSplit() {
-    if (!active) return;
-    split = !split;
-    splitBtn.setAttribute('aria-pressed', String(split));
-    splitBtn.textContent = split ? 'Join' : 'Split';
-    update();
-  }
-
-  buildBtn.addEventListener('click', build);
-  splitBtn.addEventListener('click', toggleSplit);
-
-  fitB();
-  showAll(false);
+  revealBtn.addEventListener('click', reveal);
+  newBtn.addEventListener('click', newProblem);
+  render();
 
   return {
     enter() {
       active = true;
-      fitB();
-      stage.setShapes(shapes());
-      requestAnimationFrame(r.fit);
+      if (dealt !== getDifficulty()) newProblem();
+      else stage.setShapes(stageShapes(problem.boxes));
+      requestAnimationFrame(() => r.fit());
     },
     leave() {
-      cancel();
+      stopReveal();
       active = false;
-      showAll(false);
+      render();
     },
-    onSides() {
-      update();
-    },
-    keys: { ' ': build, l: toggleSplit },
-    setUnits: r.refresh,
+    onSides() {},
+    onDifficulty: newProblem,
+    keys: { ' ': reveal, r: newProblem },
+    setUnits: () => r?.refresh(),
   };
 }
+
+export { DIMS };

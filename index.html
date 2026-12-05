@@ -25,13 +25,18 @@
 
   <header class="topbar">
     <div class="app-name">Volume Builder</div>
-    <nav class="seg tabs" data-seg="mode" role="tablist" aria-label="Mode">
-      <button role="tab" data-value="build">Build</button>
-      <button role="tab" data-value="predict">Predict</button>
-      <button role="tab" data-value="hunt">Hunt</button>
-      <button role="tab" data-value="composite">Composite</button>
-      <button role="tab" data-value="missing">Missing side</button>
-    </nav>
+    <div class="mode-bar">
+      <nav class="seg tabs" data-seg="mode" role="tablist" aria-label="Mode">
+        <button role="tab" data-value="build">Build</button>
+        <button role="tab" data-value="predict">Predict</button>
+        <button role="tab" data-value="hunt">Hunt</button>
+        <button role="tab" data-value="missing">Missing side</button>
+      </nav>
+      <button class="btn composite-btn" id="composite" aria-pressed="false" title="Composite: boxes joined or cut out (J)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 19.5v-9h7v-6h10v15zM10.5 10.5v9"/></svg>
+        Composite
+      </button>
+    </div>
     <div class="topbar-end">
       <label class="select compact">
         <span class="visually-hidden">Units</span>
@@ -75,7 +80,7 @@
   <aside class="rail rail-left" aria-label="Controls">
     <div class="rail-modes">
 
-      <section class="mode-pane is-active" data-mode="build">
+      <section class="mode-pane is-active" data-mode="build" data-key="build">
         <div class="sides" data-sides="build" data-values="4,3,3" data-worst-values="100,100,100"></div>
         <div class="row">
           <button class="btn" data-action="random" title="Random box (R)">Random box</button>
@@ -90,7 +95,7 @@
         </div>
       </section>
 
-      <section class="mode-pane" data-mode="predict">
+      <section class="mode-pane" data-mode="predict" data-key="predict">
         <div class="sides" data-sides="predict" data-values="5,2,3" data-worst-values="50,50,50"></div>
         <div class="group">
           <div class="row">
@@ -127,7 +132,42 @@
         <button class="btn primary" data-action="reveal">Reveal</button>
       </section>
 
-      <section class="mode-pane" data-mode="hunt">
+      <section class="mode-pane" data-mode="predict" data-key="predict+">
+        <div class="group">
+          <div class="seg" data-seg="kind" role="radiogroup" aria-label="Shape">
+            <button role="radio" data-value="two">2 boxes</button>
+            <button role="radio" data-value="three">3 boxes</button>
+            <button role="radio" data-value="cut">Cut out</button>
+            <button role="radio" data-value="any">Mix</button>
+          </div>
+          <div class="row">
+            <label class="select">
+              <span class="visually-hidden">Difficulty</span>
+              <select data-difficulty>
+                <option value="upTo5">Up to 5</option>
+                <option value="upTo8" selected>Up to 8</option>
+                <option value="upTo12">Up to 12</option>
+                <option value="big">Big</option>
+              </select>
+            </label>
+            <button class="btn" data-action="random" title="New shape (R)">New shape</button>
+          </div>
+          <div class="field timer-field">
+            <span class="field-label">Timer</span>
+            <div class="row">
+              <div class="seg" data-seg="timer" role="radiogroup" aria-label="Timer length">
+                <button role="radio" data-value="15">15 s</button>
+                <button role="radio" data-value="30">30 s</button>
+                <button role="radio" data-value="60">60 s</button>
+              </div>
+              <button class="btn fixed timer-btn" data-action="timer" aria-pressed="false">Start</button>
+            </div>
+          </div>
+        </div>
+        <button class="btn primary" data-action="reveal">Reveal</button>
+      </section>
+
+      <section class="mode-pane" data-mode="hunt" data-key="hunt">
         <div class="field">
           <div class="side-row">
             <span class="side-label">Volume</span>
@@ -141,16 +181,51 @@
         <button class="btn primary" data-action="check">Check</button>
       </section>
 
-      <section class="mode-pane" data-mode="composite">
-        <div class="sides-ab" data-sides-ab data-a="4,3,2" data-b="2,3,4" data-worst-a="100,100,100" data-worst-b="100,100,100"></div>
-        <div class="group">
-          <div class="field">
-            <span class="field-label">Attach <span class="chip b">B</span> to</span>
-            <div class="seg" data-seg="attach" role="radiogroup" aria-label="Attach B to">
-              <button role="radio" data-value="right">Right</button>
-              <button role="radio" data-value="back">Back</button>
-              <button role="radio" data-value="top">Top</button>
+      <section class="mode-pane" data-mode="build" data-key="build+">
+        <div class="composer" data-composer>
+          <div class="box-tabs" role="tablist" aria-label="Box">
+            <button role="tab" data-box="0"><span class="chip a">A</span></button>
+            <button role="tab" data-box="1"><span class="chip b">B</span></button>
+            <button role="tab" data-box="2"><span class="chip c">C</span><span class="box-add" aria-hidden="true">+</span></button>
+          </div>
+          <div class="sides" data-sides="composer" data-values="4,3,2" data-worst-values="100,100,100"></div>
+          <div class="join">
+            <div class="seg" data-seg="how" role="radiogroup" aria-label="Join or cut out">
+              <button role="radio" data-value="join">Join</button>
+              <button role="radio" data-value="cut">Cut out</button>
             </div>
+            <div class="field to-field">
+              <span class="field-label">Joins</span>
+              <div class="seg" data-seg="to" role="radiogroup" aria-label="Joins box">
+                <button role="radio" data-value="0">A</button>
+                <button role="radio" data-value="1">B</button>
+              </div>
+            </div>
+            <div class="field">
+              <span class="field-label">Side</span>
+              <div class="seg" data-seg="face" role="radiogroup" aria-label="Side">
+                <button role="radio" data-value="right">Right</button>
+                <button role="radio" data-value="left">Left</button>
+                <button role="radio" data-value="back">Back</button>
+                <button role="radio" data-value="front">Front</button>
+                <button role="radio" data-value="top">Top</button>
+              </div>
+            </div>
+            <div class="field">
+              <span class="field-label">Slide</span>
+              <div class="seg" data-seg="slide" role="radiogroup" aria-label="Slide">
+                <button role="radio" data-value="start">Front</button>
+                <button role="radio" data-value="middle">Middle</button>
+                <button role="radio" data-value="end">Back</button>
+              </div>
+            </div>
+            <button class="btn remove-box" data-action="remove">Remove C</button>
+          </div>
+        </div>
+        <div class="group">
+          <div class="row">
+            <button class="btn" data-action="random" title="Random shape (R)">Random shape</button>
+            <button class="btn" data-action="reset">Reset</button>
           </div>
           <div class="row">
             <button class="btn primary" data-action="build">Build</button>
@@ -159,7 +234,7 @@
         </div>
       </section>
 
-      <section class="mode-pane" data-mode="missing">
+      <section class="mode-pane" data-mode="missing" data-key="missing">
         <div class="sides" data-sides="missing" data-values="4,3,3" data-hidden="2" data-worst-values="100,100,100"></div>
         <div class="group">
           <div class="field">
@@ -187,6 +262,30 @@
         <button class="btn primary" data-action="reveal">Reveal</button>
       </section>
 
+
+      <section class="mode-pane" data-mode="missing" data-key="missing+">
+        <div class="group">
+          <div class="seg" data-seg="kind" role="radiogroup" aria-label="Shape">
+            <button role="radio" data-value="two">2 boxes</button>
+            <button role="radio" data-value="three">3 boxes</button>
+            <button role="radio" data-value="cut">Cut out</button>
+            <button role="radio" data-value="any">Mix</button>
+          </div>
+          <div class="row">
+            <label class="select">
+              <span class="visually-hidden">Difficulty</span>
+              <select data-difficulty>
+                <option value="upTo5">Up to 5</option>
+                <option value="upTo8" selected>Up to 8</option>
+                <option value="upTo12">Up to 12</option>
+                <option value="big">Big</option>
+              </select>
+            </label>
+            <button class="btn" data-action="new-problem" title="New problem (R)">New problem</button>
+          </div>
+        </div>
+        <button class="btn primary" data-action="reveal">Reveal</button>
+      </section>
     </div>
 
     <div class="settings">
@@ -231,12 +330,14 @@
   <aside class="rail rail-right" aria-label="Equations">
     <div class="rail-modes">
 
-      <section class="mode-pane is-active" data-mode="build" data-out="build"></section>
+      <section class="mode-pane is-active" data-mode="build" data-key="build" data-out="build"></section>
 
-      <section class="mode-pane" data-mode="predict" data-out="predict"></section>
-      <section class="mode-pane hunt-out" data-mode="hunt" data-out="hunt"></section>
-      <section class="mode-pane" data-mode="composite" data-out="composite"></section>
-      <section class="mode-pane" data-mode="missing" data-out="missing"></section>
+      <section class="mode-pane" data-mode="predict" data-key="predict" data-out="predict"></section>
+      <section class="mode-pane hunt-out" data-mode="hunt" data-key="hunt" data-out="hunt"></section>
+      <section class="mode-pane" data-mode="build" data-key="build+" data-out="build+"></section>
+      <section class="mode-pane" data-mode="predict" data-key="predict+" data-out="predict+"></section>
+      <section class="mode-pane" data-mode="missing" data-key="missing+" data-out="missing+"></section>
+      <section class="mode-pane" data-mode="missing" data-key="missing" data-out="missing"></section>
 
     </div>
     <!-- Predict's stopwatch: a crown and a side button, one segment per second -->
@@ -260,9 +361,10 @@
       <div><dt><kbd>L</kbd></dt><dd>Separate layers, or Split</dd></div>
       <div><dt><kbd>X</kbd></dt><dd>Hidden cubes</dd></div>
       <div><dt><kbd>S</kbd></dt><dd>Auto or Solid</dd></div>
-      <div><dt><kbd>R</kbd></dt><dd>Random box, or New problem</dd></div>
+      <div><dt><kbd>R</kbd></dt><dd>Random box or shape, or New problem</dd></div>
       <div><dt><kbd>T</kbd></dt><dd>Timer</dd></div>
-      <div><dt><kbd>1</kbd><span class="to">to</span><kbd>5</kbd></dt><dd>Modes</dd></div>
+      <div><dt><kbd>1</kbd><span class="to">to</span><kbd>4</kbd></dt><dd>Modes</dd></div>
+      <div><dt><kbd>J</kbd></dt><dd>Composite</dd></div>
       <div><dt><kbd class="arrow" aria-label="Left arrow"><svg viewBox="0 0 14 14" aria-hidden="true" style="transform: rotate(270deg)"><path d="M7 11.5V2.5M3.2 6.2L7 2.5l3.8 3.7"/></svg></kbd><kbd class="arrow" aria-label="Right arrow"><svg viewBox="0 0 14 14" aria-hidden="true" style="transform: rotate(90deg)"><path d="M7 11.5V2.5M3.2 6.2L7 2.5l3.8 3.7"/></svg></kbd></dt><dd>Turn</dd></div>
       <div><dt><kbd class="arrow" aria-label="Up arrow"><svg viewBox="0 0 14 14" aria-hidden="true" style="transform: rotate(0deg)"><path d="M7 11.5V2.5M3.2 6.2L7 2.5l3.8 3.7"/></svg></kbd><kbd class="arrow" aria-label="Down arrow"><svg viewBox="0 0 14 14" aria-hidden="true" style="transform: rotate(180deg)"><path d="M7 11.5V2.5M3.2 6.2L7 2.5l3.8 3.7"/></svg></kbd></dt><dd>Tilt</dd></div>
       <div><dt><kbd>U</kbd></dt><dd>Level</dd></div>

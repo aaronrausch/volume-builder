@@ -9,6 +9,10 @@
 // It can also draw just part of the box (uLo to uHi, for the build's sweep and
 // rise), one slab per layer (Separate layers), in the accent color, or as a
 // see-through ghost (Hidden cubes).
+//
+// Cut-outs: a box skips up to two notches (uHoles), and a second SolidBox
+// made with wall: true draws a notch's inside walls. It is the notch's box
+// drawn inside out (its far faces), kept only where it is inside the box.
 
 import * as THREE from 'three';
 import { GRID_MIN_PX, GRID_OPACITY, LAYERS_MAX } from './config.js';
@@ -69,6 +73,11 @@ const fragmentShader = /* glsl */ `
   uniform float uAlpha;
   uniform float uGhost;
   uniform float uGhostPass;
+  uniform float uHoles;     // how many notches the box skips
+  uniform vec3 uHoleLo[2];
+  uniform vec3 uHoleHi[2];
+  uniform float uWall;      // 1: this draws a notch's walls
+  uniform vec3 uHostSize;   // the box the walls are inside
   varying vec3 vCoord;
   varying vec3 vLo;
   varying vec3 vHi;
@@ -99,6 +108,10 @@ const fragmentShader = /* glsl */ `
   }
 
   void main() {
+    for (int i = 0; i < 2; i++) {
+      if (float(i) < uHoles && all(greaterThan(vCoord, uHoleLo[i] - 1e-3)) && all(lessThan(vCoord, uHoleHi[i] + 1e-3))) discard;
+    }
+    if (uWall > 0.5 && (any(lessThan(vCoord, vec3(1e-3))) || any(greaterThan(vCoord, uHostSize - 1e-3)))) discard;
     vec3 n = abs(vNormal);
     vec2 c; vec2 lo; vec2 hi;
     if (n.y > 0.5) { c = vCoord.xz; lo = vLo.xz; hi = vHi.xz; }
@@ -128,7 +141,7 @@ const fragmentShader = /* glsl */ `
 `;
 
 export class SolidBox {
-  constructor({ colors, accent }) {
+  constructor({ colors, accent, wall = false }) {
     const box = new THREE.BoxGeometry(1, 1, 1);
     const geometry = new THREE.InstancedBufferGeometry();
     geometry.index = box.index;
@@ -160,14 +173,30 @@ export class SolidBox {
         uAlpha: { value: 1 },
         uGhost: { value: 0 },
         uGhostPass: { value: 0 },
+        uHoles: { value: 0 },
+        uHoleLo: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+        uHoleHi: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+        uWall: { value: wall ? 1 : 0 },
+        uHostSize: { value: new THREE.Vector3(1, 1, 1) },
       },
       blending: THREE.NoBlending,
+      side: wall ? THREE.BackSide : THREE.FrontSide,
     });
     this.mesh = new THREE.Mesh(geometry, this.material);
     this.mesh.frustumCulled = false;
   }
 
   get uniforms() { return this.material.uniforms; }
+
+  // Notches the box skips: [{ lo: [x, y, z], hi: [x, y, z] }, ...] in units from its corner
+  setHoles(holes) {
+    const u = this.material.uniforms;
+    u.uHoles.value = Math.min(2, holes.length);
+    holes.slice(0, 2).forEach((hole, i) => {
+      u.uHoleLo.value[i].set(...hole.lo);
+      u.uHoleHi.value[i].set(...hole.hi);
+    });
+  }
 
   // Draws the part of the box from lo to hi ([x, y, z] in units), as one piece
   // or as slabs one layer tall with sep units between them.

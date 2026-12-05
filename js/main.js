@@ -5,14 +5,14 @@ import {
   MODES, STORAGE_KEY, DEFAULTS, UNITS, DIFFICULTY, THEME_NAMES, PALETTES, PALETTE_NAMES, PALETTE_ALIASES,
   BACKGROUNDS, BACKGROUND_NAMES,
 } from './config.js';
-import { renderSides, renderSidesAB, initSegmented, isTyping, fitWidth, FIT_LINES, h } from './ui.js';
+import { renderSides, initSegmented, isTyping, fitWidth, FIT_LINES, h } from './ui.js';
 import { createStage } from './scene.js';
 import { cssColors, swatch, backgroundCss, setOwnColors, ownLayers } from './shading.js';
 import { LAYER_COUNT, isHex } from './color.js';
 import { createBuildMode } from './modes/build.js';
-import { createPredictMode } from './modes/predict.js';
+import { createPredictMode, createTimer } from './modes/predict.js';
 import { createHuntMode } from './modes/hunt.js';
-import { createCompositeMode } from './modes/composite.js';
+import { createCompositeBuild, createCompositePredict, createCompositeMissing } from './modes/composite.js';
 import { createMissingMode } from './modes/missing.js';
 import * as sound from './sound.js';
 import { reducedMotion } from './anim.js';
@@ -23,7 +23,7 @@ const WORST = params.has('worst');
 
 const noPicks = () => new Array(LAYER_COUNT).fill(null);
 const SAVED_DEFAULTS = {
-  units: 'units', speed: 'normal', draw: 'auto', muted: false, mode: 'build',
+  units: 'units', speed: 'normal', draw: 'auto', muted: false, mode: 'build', composite: false,
   theme: 'dark', palette: 'ocean', background: 'glow', showTimer: true, showLabels: true, layerColors: noPicks(),
 };
 // What Reset settings puts back (the mode and your own colors stay)
@@ -32,7 +32,10 @@ const LOOK_AND_CLASS = ['units', 'speed', 'draw', 'muted', 'theme', 'palette', '
 function loadSettings() {
   try {
     const settings = { ...SAVED_DEFAULTS, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') };
+    // Composite used to be a mode of its own
+    if (settings.mode === 'composite') Object.assign(settings, { mode: 'build', composite: true });
     if (!MODES.includes(settings.mode)) settings.mode = 'build';
+    settings.composite = settings.composite === true;
     if (!UNITS[settings.units]) settings.units = 'units';
     if (!THEME_NAMES.includes(settings.theme)) settings.theme = 'dark';
     settings.palette = PALETTE_ALIASES[settings.palette] ?? settings.palette;
@@ -264,11 +267,6 @@ for (const container of document.querySelectorAll('[data-sides]')) {
   renderSides(container, values, hidden);
 }
 
-for (const container of document.querySelectorAll('[data-sides-ab]')) {
-  const a = nums(WORST ? container.dataset.worstA : container.dataset.a);
-  const b = nums(WORST ? container.dataset.worstB : container.dataset.b);
-  renderSidesAB(container, a, b);
-}
 
 // Speed and Auto/Solid, at the bottom of the left column (each mode sets up its own)
 const speedSeg = initSegmented(document.querySelector('[data-seg="speed"]'), settings.speed, (value) => {
@@ -293,7 +291,7 @@ for (const menu of difficultyMenus) {
     difficulty = DIFFICULTY[menu.value] ? menu.value : DEFAULTS.difficulty;
     for (const other of difficultyMenus) other.value = difficulty;
     menu.blur(); // so the shortcuts work again right away
-    modes[currentMode()]?.onDifficulty?.();
+    modes[currentKey]?.onDifficulty?.();
   });
 }
 
@@ -381,27 +379,36 @@ levelBtn.addEventListener('click', () => stage.level());
 
 // ---------- Modes ----------
 
+// Predict's stopwatch, shared by Predict and Composite's Predict
+const timer = createTimer(document.getElementById('timer'));
+
 const shared = {
   stage,
   getSpeed: () => settings.speed,
   getUnits: () => UNITS[settings.units],
   getDifficulty: () => difficulty,
 };
-const panes = (mode) => ({
-  controls: document.querySelector(`.rail-left [data-mode="${mode}"]`),
-  out: document.querySelector(`[data-out="${mode}"]`),
+const panes = (key) => ({
+  controls: document.querySelector(`.rail-left [data-key="${key}"]`),
+  out: document.querySelector(`[data-out="${key}"]`),
 });
 const modes = {
   build: createBuildMode({ ...shared, ...panes('build') }),
-  predict: createPredictMode({ ...shared, ...panes('predict'), timerEl: document.getElementById('timer') }),
+  predict: createPredictMode({ ...shared, ...panes('predict'), timer }),
   hunt: createHuntMode({ ...shared, ...panes('hunt'), worst: WORST }),
-  composite: createCompositeMode({ ...shared, ...panes('composite') }),
   missing: createMissingMode({ ...shared, ...panes('missing') }),
+  // Composite: shapes of two or three boxes, in Build, Predict and Missing side
+  'build+': createCompositeBuild({ ...shared, ...panes('build+') }),
+  'predict+': createCompositePredict({ ...shared, ...panes('predict+'), timer }),
+  'missing+': createCompositeMissing({ ...shared, ...panes('missing+') }),
 };
 const currentMode = () => document.body.dataset.mode;
+// The mode on screen, with + when Composite is on (Hunt has no Composite)
+const keyFor = (mode, composite) => (composite && modes[`${mode}+`] ? `${mode}+` : mode);
+let currentKey = null;
 
 // A side, or Hunt's target, changed: the mode on screen follows
-document.addEventListener('side-change', (event) => modes[currentMode()]?.onSides(event));
+document.addEventListener('side-change', (event) => modes[currentKey]?.onSides(event));
 
 for (const button of document.querySelectorAll('.views button')) {
   button.addEventListener('click', () => stage.setView(button.dataset.value));
@@ -409,23 +416,40 @@ for (const button of document.querySelectorAll('.views button')) {
 
 const modeSeg = document.querySelector('[data-seg="mode"]');
 const modeTabs = initSegmented(modeSeg, settings.mode, (mode) => setMode(mode));
-let started = false;
+const compositeBtn = document.getElementById('composite');
 
 // Both columns crossfade (CSS) and the stage eases to the new mode's shape
+function show(mode, composite) {
+  const key = keyFor(mode, composite);
+  if (key === currentKey) return;
+  if (currentKey) modes[currentKey].leave();
+  currentKey = key;
+  document.body.dataset.mode = mode;
+  document.body.dataset.composite = String(key.endsWith('+'));
+  if (modeTabs.value !== mode) modeTabs.set(mode);
+  compositeBtn.setAttribute('aria-pressed', String(composite));
+  compositeBtn.disabled = !modes[`${mode}+`];
+  for (const pane of document.querySelectorAll('.mode-pane')) {
+    pane.classList.toggle('is-active', pane.dataset.key === key);
+  }
+  modes[key].enter();
+}
+
 function setMode(mode) {
   if (!MODES.includes(mode)) return;
-  if (started && mode === currentMode()) return;
-  if (started) modes[currentMode()].leave();
-  started = true;
-  document.body.dataset.mode = mode;
-  if (modeTabs.value !== mode) modeTabs.set(mode);
-  for (const pane of document.querySelectorAll('.mode-pane')) {
-    pane.classList.toggle('is-active', pane.dataset.mode === mode);
-  }
   settings.mode = mode;
   saveSettings();
-  modes[mode].enter();
+  show(mode, settings.composite);
 }
+
+// Composite on or off. It stays as it was while Hunt is on screen.
+function setComposite(on) {
+  if (!modes[`${currentMode()}+`]) return;
+  settings.composite = on;
+  saveSettings();
+  show(currentMode(), on);
+}
+compositeBtn.addEventListener('click', () => setComposite(!settings.composite));
 
 // ---------- Shortcut sheet and Settings ----------
 
@@ -471,7 +495,7 @@ lookSeg = initSegmented(settingsEl.querySelector('[data-seg="look"]'), settings.
 soundsSeg = initSegmented(settingsEl.querySelector('[data-seg="sounds"]'), settings.muted ? 'off' : 'on', (value) => setMuted(value === 'off'));
 const timerSeg = initSegmented(settingsEl.querySelector('[data-seg="show-timer"]'), settings.showTimer ? 'on' : 'off', (value) => {
   settings.showTimer = value === 'on';
-  if (!settings.showTimer) modes.predict.stopTimer();
+  if (!settings.showTimer) timer.stop();
   saveSettings();
   showClassSettings();
 });
@@ -531,10 +555,12 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     return;
   }
-  const modeKeys = modes[currentMode()].keys;
+  const modeKeys = modes[currentKey].keys;
   let handled = true;
-  if (/^[1-5]$/.test(key)) {
+  if (/^[1-4]$/.test(key)) {
     setMode(MODES[Number(key) - 1]);
+  } else if (key === 'j') {
+    setComposite(!settings.composite);
   } else if (key === ' ') {
     // Space always means Build, Reveal or Check, never "press the focused button"
     if (!event.repeat) modeKeys[' ']?.();
@@ -574,7 +600,9 @@ document.addEventListener('keyup', (event) => {
   if (event.key === ' ' && !isTyping() && !event.target.closest?.('.popover, #settings')) event.preventDefault();
 });
 
-setMode(params.get('mode') || settings.mode);
+// `?composite` (or `?composite=0`) opens with Composite on (or off), for checks
+if (params.has('composite')) settings.composite = params.get('composite') !== '0';
+setMode(MODES.includes(params.get('mode')) ? params.get('mode') : settings.mode);
 // `?view=top` (or front, side) opens in that view, for checks.
 if (params.get('view')) stage.setView(params.get('view'));
 

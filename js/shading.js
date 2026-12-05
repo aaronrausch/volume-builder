@@ -43,15 +43,22 @@ export const ownLayers = () => autoLayers(ownPicks);
 
 // The accent and partner for a set of layer colors: far round the wheel from
 // them, or pearl and gold when the layers already cover most of it
-const ROLE_HUES = Object.fromEntries(['pink', 'cyan', 'gold', 'sky'].map((r) => [r, toOklch(ROLE_COLORS[r].dark.front[1]).h]));
+const ROLE_HUES = Object.fromEntries(['pink', 'cyan', 'gold', 'sky', 'lime', 'coral'].map((r) => [r, toOklch(ROLE_COLORS[r].dark.front[1]).h]));
 function rolesFor(fronts) {
   const colors = fronts.map(toOklch);
-  if (meanChroma(colors) < 0.04) return { accent: 'pink', partner: 'gold' };
-  if (hueSpread(colors) > 150) return { accent: 'pearl', partner: 'gold' };
+  if (meanChroma(colors) < 0.04) return { accent: 'pink', partner: 'gold', third: 'lime' };
+  if (hueSpread(colors) > 150) return { accent: 'pearl', partner: 'gold', third: 'sky' };
   const m = meanHue(colors);
   const far = (names) => names.reduce((best, n) => (Math.abs(hueStep(m, ROLE_HUES[n])) > Math.abs(hueStep(m, ROLE_HUES[best])) ? n : best));
   const accent = far(['pink', 'cyan', 'gold']);
-  return { accent, partner: far(['gold', 'sky', 'pink', 'cyan'].filter((n) => n !== accent)) };
+  const partner = far(['gold', 'sky', 'pink', 'cyan'].filter((n) => n !== accent));
+  // Box C: far from the layers and from B
+  const third = ['lime', 'coral', 'sky', 'pink'].filter((n) => n !== accent && n !== partner)
+    .reduce((best, n) => {
+      const score = (r) => Math.min(Math.abs(hueStep(m, ROLE_HUES[r])), Math.abs(hueStep(ROLE_HUES[partner], ROLE_HUES[r])));
+      return score(n) > score(best) ? n : best;
+    });
+  return { accent, partner, third };
 }
 
 function paletteDef(name) {
@@ -70,11 +77,12 @@ function paletteDef(name) {
 }
 
 // One color set ({ top, front, side, edge, glow }) for a theme, palette and
-// role: 'normal' (the box), 'accent' (the newest layer, hidden cubes) or
-// 'highlight' (Composite's Box B).
+// role: 'normal' (the box), 'accent' (the newest layer, hidden cubes),
+// 'highlight' (Composite's Box B) or 'third' (Box C).
 export function resolveSet(theme, palette, role) {
   const p = paletteDef(palette);
-  const source = role === 'normal' ? p : ROLE_COLORS[role === 'accent' ? p.accent : p.partner];
+  const roleName = { accent: p.accent, highlight: p.partner, third: p.third ?? 'lime' }[role];
+  const source = role === 'normal' ? p : ROLE_COLORS[roleName];
   const set = theme === 'light' ? source.light ?? lighten(source.dark) : source.dark;
   return { ...set, glow: theme === 'light' ? null : source.dark.glow };
 }
@@ -128,6 +136,7 @@ export function backgroundCss(theme, background) {
 export function cssColors(theme, palette) {
   const main = resolveSet(theme, palette, 'normal');
   const partner = resolveSet(theme, palette, 'highlight');
+  const third = resolveSet(theme, palette, 'third');
   const accent = resolveSet(theme, palette, 'accent');
   const mid = (list) => list[Math.floor(list.length / 2)];
   const top = (set) => (theme === 'light' ? mid(set.front) : mid(set.top));
@@ -138,6 +147,7 @@ export function cssColors(theme, palette) {
     '--cube-edge': main.edge,
     '--chip-a': top(main),
     '--chip-b': top(partner),
+    '--chip-c': top(third),
     // The accent as text (Hidden cubes' count): bright on dark, deep on paper
     '--accent-ui': theme === 'light' ? accent.side[accent.side.length - 1] : accent.front[accent.front.length - 1],
     '--swatch': `linear-gradient(135deg, ${main.top[main.top.length - 1]}, ${mid(main.front)} 55%, ${main.side[0]})`,

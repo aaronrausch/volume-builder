@@ -38,10 +38,9 @@ export const BUILD = {
 export const SPEEDS = { slow: 2, normal: 1, fast: 0.4 }; // multiplies every build time
 
 // Modes
-export const MODES = ['build', 'predict', 'hunt', 'composite', 'missing'];
+export const MODES = ['build', 'predict', 'hunt', 'missing']; // keys 1 to 4; Composite is a toggle (J)
 export const DEFAULTS = {
   build: [4, 3, 3],
-  composite: { a: [4, 3, 2], b: [2, 3, 4], attach: 'right' },
   huntTarget: 24,
   missingWhich: 'height',
   difficulty: 'upTo8',
@@ -114,32 +113,32 @@ export const PALETTES = {
     name: 'Ocean',
     dark: { top: ['#46BFEA', '#A8F2FF'], front: ['#3540C4', '#3C8CE4'], side: ['#1D1966', '#2656B0'], edge: '#D9F4FF', glow: 'rgba(70, 150, 255, 0.55)' },
     light: { top: ['#D3DEF3', '#EEF3FC'], front: ['#8EA3D3', '#B4C5EA'], side: ['#5B6FA6', '#7D92C6'], edge: '#1B2A41' },
-    accent: 'pink', partner: 'gold',
+    accent: 'pink', partner: 'gold', third: 'lime',
   },
   mint: {
     name: 'Mint',
     dark: { top: ['#36D9A8', '#B4FFE6'], front: ['#0C9C84', '#25C49C'], side: ['#064F4C', '#0B7D70'], edge: '#DDFFF3', glow: 'rgba(40, 220, 170, 0.42)' },
-    accent: 'pink', partner: 'gold',
+    accent: 'pink', partner: 'gold', third: 'sky',
   },
   grape: {
     name: 'Grape',
     dark: { top: ['#B08BFF', '#E4D6FF'], front: ['#5F3BD0', '#8E62F0'], side: ['#2E1670', '#52289E'], edge: '#F1E9FF', glow: 'rgba(150, 100, 255, 0.5)' },
-    accent: 'pink', partner: 'gold',
+    accent: 'pink', partner: 'gold', third: 'lime',
   },
   sunset: {
     name: 'Sunset',
     dark: { top: ['#FFB067', '#FFE2BC'], front: ['#E5582F', '#FF8A45'], side: ['#84261A', '#B93E25'], edge: '#FFEFE2', glow: 'rgba(255, 120, 60, 0.42)' },
-    accent: 'cyan', partner: 'sky',
+    accent: 'cyan', partner: 'sky', third: 'lime',
   },
   berry: {
     name: 'Berry',
     dark: { top: ['#FF7EB8', '#FFD0E6'], front: ['#C92E78', '#F0559E'], side: ['#6E1446', '#A0215F'], edge: '#FFE6F2', glow: 'rgba(255, 80, 160, 0.42)' },
-    accent: 'cyan', partner: 'gold',
+    accent: 'cyan', partner: 'gold', third: 'lime',
   },
   slate: {
     name: 'Slate',
     dark: { top: ['#9DB0C8', '#DCE5F0'], front: ['#4A5A74', '#73839E'], side: ['#222B3C', '#3A4760'], edge: '#EEF3FA', glow: 'rgba(150, 170, 210, 0.35)' },
-    accent: 'pink', partner: 'gold',
+    accent: 'pink', partner: 'gold', third: 'lime',
   },
   rainbow: {
     name: 'Rainbow',
@@ -151,12 +150,12 @@ export const PALETTES = {
       edge: '#F6F8FF',
       glow: 'rgba(150, 140, 255, 0.4)',
     },
-    accent: 'pearl', partner: 'gold',
+    accent: 'pearl', partner: 'gold', third: 'sky',
   },
-  sunrise: { name: 'Sunrise', bands: 'spread', layers: ['#5B3FD1', '#C2389B', '#F0643A', '#F5B12E'], accent: 'cyan', partner: 'sky' },
-  sea: { name: 'Sea', bands: 'spread', layers: ['#2A3FB8', '#1580C0', '#13A89E', '#5CCB8A'], accent: 'pink', partner: 'gold' },
-  candy: { name: 'Candy', bands: 'spread', layers: ['#E8478F', '#A86AF0', '#4C9CF2', '#3CC7A8'], accent: 'pearl', partner: 'gold' },
-  forest: { name: 'Forest', bands: 'spread', layers: ['#17633F', '#2F9246', '#8CB431', '#E2B13C'], accent: 'pink', partner: 'sky' },
+  sunrise: { name: 'Sunrise', bands: 'spread', layers: ['#5B3FD1', '#C2389B', '#F0643A', '#F5B12E'], accent: 'cyan', partner: 'sky', third: 'lime' },
+  sea: { name: 'Sea', bands: 'spread', layers: ['#2A3FB8', '#1580C0', '#13A89E', '#5CCB8A'], accent: 'pink', partner: 'gold', third: 'coral' },
+  candy: { name: 'Candy', bands: 'spread', layers: ['#E8478F', '#A86AF0', '#4C9CF2', '#3CC7A8'], accent: 'pearl', partner: 'gold', third: 'lime' },
+  forest: { name: 'Forest', bands: 'spread', layers: ['#17633F', '#2F9246', '#8CB431', '#E2B13C'], accent: 'pink', partner: 'sky', third: 'coral' },
   // The teacher's own colors, one per layer (Settings). Built in shading.js.
   custom: { name: 'Your own', bands: 'stack', own: true },
 };
@@ -202,7 +201,7 @@ export const BACKGROUNDS = {
 };
 export const BACKGROUND_NAMES = Object.keys(BACKGROUNDS);
 
-// Accents and partners
+// Accents, partners (Composite's Box B) and thirds (Box C)
 export const ROLE_COLORS = {
   pink: {
     dark: { top: ['#FF8FC2', '#FFC9E1'], front: ['#D93C7B', '#FF5FA2'], side: ['#831C50', '#BC2F72'], edge: '#FFE3F0', glow: 'rgba(255, 79, 163, 0.55)' },
@@ -220,5 +219,11 @@ export const ROLE_COLORS = {
   },
   sky: {
     dark: { top: ['#7CCBFF', '#CDEBFF'], front: ['#2F7FE0', '#5AA8F5'], side: ['#173F87', '#2462B8'], edge: '#E6F4FF', glow: 'rgba(90, 170, 255, 0.45)' },
+  },
+  lime: {
+    dark: { top: ['#B6F07A', '#E6FFC4'], front: ['#56B52A', '#86D646'], side: ['#2A6511', '#438C1F'], edge: '#F1FFE2', glow: 'rgba(140, 230, 80, 0.42)' },
+  },
+  coral: {
+    dark: { top: ['#FF9E8A', '#FFD6CC'], front: ['#E5553F', '#FF7A62'], side: ['#8A2416', '#B93A26'], edge: '#FFEDE8', glow: 'rgba(255, 110, 90, 0.42)' },
   },
 };

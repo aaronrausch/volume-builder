@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { CUBE_LIMIT, DURATION, START_VIEW, MAX_PIXEL_RATIO, UNITS, FIT, ZOOM, GRID_MIN_PX, LAYERS_MAX, BUILD } from './config.js';
 import { sideLabel, formatNumber, buildTimeline, growTimeline, levelView, upOnScreen } from './math.js';
 import { tween, onFrame, reducedMotion, lerp, ease, playback } from './anim.js';
-import { CubeBox } from './cubes.js';
+import { CubeBox, cubeSlot } from './cubes.js';
 import { SolidBox } from './solid.js';
 import { colorSet, backgroundColor, resolveSet, bandMode, floorColor } from './shading.js';
 import { createTurnControls } from './turn.js';
@@ -142,7 +142,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     const scale = Math.max(layout.u, 0.6) * layout.dpr;
     item.cubes.uniforms.uEdgePx.value = (theme === 'dark' ? 0.85 : 1.1) * scale;
     item.cubes.uniforms.uEdgeAlpha.value = theme === 'dark' ? 0.78 : 1;
-    for (const solid of [item.solid, item.inner]) {
+    for (const solid of [item.solid, item.inner, ...item.walls]) {
       solid.uniforms.uEdgePx.value = (theme === 'dark' ? 1.1 : 1.4) * scale;
       solid.uniforms.uLinePx.value = Math.max(1, layout.dpr * Math.max(layout.u, 0.7));
       solid.uniforms.uMinPx.value = GRID_MIN_PX * layout.dpr;
@@ -328,8 +328,10 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     const cubes = new CubeBox({ colors: colorSet(theme, palette, 'normal'), accent, bg });
     const solid = new SolidBox({ colors: colorSet(theme, palette, 'normal'), accent });
     const inner = new SolidBox({ colors: accent, accent });
+    // The inside walls of up to two cut-out notches
+    const walls = [0, 1].map(() => new SolidBox({ colors: colorSet(theme, palette, 'normal'), accent, wall: true }));
     sceneCubes.add(cubes.mesh);
-    sceneSolid.add(solid.mesh);
+    sceneSolid.add(solid.mesh, ...walls.map((w) => w.mesh));
     sceneInner.add(inner.mesh);
 
     // The glows only show in the dark version (CSS hides them in the light one)
@@ -359,8 +361,9 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     overlay.prepend(group);
 
     const item = {
-      id, cubes, solid, inner, glow, floor: floorGlow, group, dims, tag, tagRect, tagText,
+      id, cubes, solid, inner, walls, glow, floor: floorGlow, group, dims, tag, tagRect, tagText,
       colors: null, labels: null, tagName: null,
+      holes: [], holesKey: '', cut: false,          // cut-out notches in this box; or this box is a cut-out
       sep: 0, sepGoal: 0, sepTween: null,          // Separate layers
       ghost: 0, ghostGoal: 0, ghostTween: null,    // Hidden cubes
       build: null, clip: null, solidAccent: 0,     // a running build
@@ -380,7 +383,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     item.colors = name;
     const set = colorSet(theme, palette, name);
     const bands = bandMode(palette, name);
-    for (const box of [item.cubes, item.solid]) {
+    for (const box of [item.cubes, item.solid, ...item.walls]) {
       box.uniforms.uColors.value = set;
       box.uniforms.uAccent.value = accent;
       box.uniforms.uBands.value = bands;
@@ -445,7 +448,8 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       }
     });
     item.tagText.textContent = item.tagName ?? '';
-    item.tag.classList.toggle('b', item.tagName === 'B');
+    item.tag.dataset.tag = item.tagName ?? '';
+    item.tag.classList.toggle('cut', item.cut);
   }
 
   function removeItem(item, animate) {
@@ -457,11 +461,12 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       if (!item.removing) return;
       items.delete(item.id);
       sceneCubes.remove(item.cubes.mesh);
-      sceneSolid.remove(item.solid.mesh);
+      sceneSolid.remove(item.solid.mesh, ...item.walls.map((w) => w.mesh));
       sceneInner.remove(item.inner.mesh);
       item.cubes.dispose();
       item.solid.dispose();
       item.inner.dispose();
+      for (const wall of item.walls) wall.dispose();
       item.glow.remove();
       item.floor.remove();
       item.group.remove();
@@ -477,6 +482,17 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       item[key] = lerp(from, to, t);
       dirty = true;
     });
+  }
+
+  // The cube slots inside notches
+  function holeSlots(holes) {
+    const out = [];
+    for (const { at, size } of holes) {
+      for (let k = at[1]; k < at[1] + size[2]; k++) for (let j = at[2]; j < at[2] + size[1]; j++) for (let i = at[0]; i < at[0] + size[0]; i++) {
+        if (i < CUBE_LIMIT && j < CUBE_LIMIT && k < CUBE_LIMIT) out.push(cubeSlot(i, j, k));
+      }
+    }
+    return out;
   }
 
   function setShapes(list, options = {}) {
@@ -502,6 +518,9 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       setColors(item, shape.colors ?? 'normal');
       item.labels = shape.labels ?? null;
       item.tagName = shape.tag ?? null;
+      // A cut-out shows as a see-through ghost of the piece taken away
+      item.cut = Boolean(shape.cut);
+      item.cubes.noHidden = item.cut;
       labelText(item);
 
       if (!same(item.goal.at, shape.at)) fitMs = Math.max(fitMs, DURATION.split);
@@ -525,8 +544,20 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
           dirty = true;
         });
       }
+      // Notches cut out of this box: [{ at, size }] from its corner
+      const holes = shape.holes ?? [];
+      const holesKey = JSON.stringify(holes);
+      const holesChanged = holesKey !== item.holesKey;
+      if (holesChanged) {
+        item.holes = holes.map(({ at, size }) => ({ lo: [at[0], at[1], at[2]], hi: [at[0] + size[0], at[1] + size[2], at[2] + size[1]] }));
+        item.holesKey = holesKey;
+      }
       // Cubes only exist up to the cube limit. While hidden they jump; while showing they scale.
-      if (!item.build && shape.size.every((v) => v <= CUBE_LIMIT)) item.cubes.setSize(shape.size, animate && solidMix < 1);
+      if (!item.build && shape.size.every((v) => v <= CUBE_LIMIT)) {
+        item.cubes.size = [...shape.size];
+        if (holesChanged) item.cubes.setRemoved(holeSlots(holes), animate && solidMix < 1 && options.instant !== true);
+        else item.cubes.setSize(shape.size, animate && solidMix < 1);
+      }
       if (isNew) setFade(item, 1, animate);
 
       const sep = shape.size[2] <= LAYERS_MAX ? (shape.sep ?? 0) : 0;
@@ -877,7 +908,20 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       // The hidden block: everything but the top layer, front row and right column
       item.inner.uniforms.uOffset.value.set(at[0], at[1], at[2]);
       item.inner.uniforms.uTop.value = top;
-      item.inner.setShape([0, 0, 0], [l - 1, h - 1, w - 1], layered ? Math.ceil(h - 1) : 0, item.sep);
+      if (item.cut) item.inner.setShape([0, 0, 0], [0, 0, 0], 0, 0);
+      else item.inner.setShape([0, 0, 0], [l - 1, h - 1, w - 1], layered ? Math.ceil(h - 1) : 0, item.sep);
+      // Cut-out notches: the box skips them and their walls show inside it
+      item.solid.setHoles(item.holes);
+      item.walls.forEach((wall, i) => {
+        const hole = item.holes[i];
+        wall.mesh.visible = Boolean(hole) && !layered;
+        if (!hole) return;
+        wall.uniforms.uOffset.value.set(at[0], at[1], at[2]);
+        wall.uniforms.uTop.value = top;
+        wall.uniforms.uHostSize.value.set(l, h, w);
+        wall.uniforms.uAccentMix.value = item.solidAccent;
+        wall.setShape(hole.lo, hole.hi, 0, 0);
+      });
     }
 
     renderer.setRenderTarget(null);
@@ -893,7 +937,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     }
     for (const item of live) item.solid.mesh.visible = true;
     if (m > 0.001) {
-      for (const item of live) item.solid.setPass('normal', m * item.fade);
+      for (const item of live) solidPass(item, 'normal', m * item.fade);
       renderer.render(sceneSolid, camera);
     }
     if (m < 0.999) {
@@ -911,6 +955,12 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     }
   }
 
+  // A box's solid and its notch walls draw together
+  function solidPass(item, pass, alpha) {
+    item.solid.setPass(pass, alpha);
+    for (const wall of item.walls) wall.setPass(pass, alpha);
+  }
+
   function drawGhostCubes(live) {
     for (const pass of ['solid', 'ghost-depth', 'ghost']) {
       for (const item of live) item.cubes.setPass(pass);
@@ -920,20 +970,27 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
 
   function drawGhostSolids(live) {
     const ghosts = live.filter((i) => i.ghost > 0.001);
+    const walls = new Map(live.map((item) => [item, item.walls.map((w) => w.mesh.visible)]));
     for (const item of live) {
       item.inner.mesh.visible = item.ghost > 0.001;
       item.inner.setPass('normal');
       item.solid.mesh.visible = item.ghost <= 0.001;
-      item.solid.setPass('normal', item.fade);
+      solidPass(item, 'normal', item.fade);
     }
     renderer.render(sceneInner, camera);
     renderer.render(sceneSolid, camera);
-    for (const item of live) item.solid.mesh.visible = ghosts.includes(item);
+    for (const item of live) {
+      item.solid.mesh.visible = ghosts.includes(item);
+      for (const wall of item.walls) wall.mesh.visible = false;
+    }
     for (const pass of ['ghost-depth', 'ghost']) {
       for (const item of ghosts) item.solid.setPass(pass, item.fade);
       renderer.render(sceneSolid, camera);
     }
-    for (const item of live) item.solid.mesh.visible = true;
+    for (const item of live) {
+      item.solid.mesh.visible = true;
+      item.walls.forEach((w, i) => { w.mesh.visible = walls.get(item)[i]; });
+    }
   }
 
   // ---------- Overlay: glow, side labels, A/B tags, the "?" arrow ----------
@@ -1022,12 +1079,14 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
         const gw = (maxX - minX) * 1.55 * fill;
         const gh = (maxY - minY) * 1.45 * fill;
         item.glow.style.transform = `translate(${center[0] - 50}px, ${center[1] - 50}px) scale(${gw / 100}, ${gh / 100})`;
-        item.glow.style.opacity = String(0.42 * item.fade);
+        // A cut-out is empty space: no glow of its own
+        const lit = item.cut ? 0 : item.fade;
+        item.glow.style.opacity = String(0.42 * lit);
         const base = toScreen(at[0] + size[0] / 2, at[1], at[2] + size[1] / 2);
         const fw = (maxX - minX) * 1.3 * fill;
         const fh = fw * 0.26;
         item.floor.style.transform = `translate(${base[0] - 50}px, ${base[1] + 18 * u - 50}px) scale(${fw / 100}, ${fh / 100})`;
-        item.floor.style.opacity = String(0.5 * item.fade * upright);
+        item.floor.style.opacity = String(0.5 * lit * upright);
       }
 
       // Side labels go on edges of the outline, never across the box. Of the

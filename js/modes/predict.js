@@ -11,14 +11,13 @@ import { onFrame, reducedMotion } from '../anim.js';
 import { readSides, createVolumeLines, initSegmented } from '../ui.js';
 import * as sound from '../sound.js';
 
-export function createPredictMode({ stage, controls, out, timerEl, getSpeed, getUnits, getDifficulty }) {
+export function createPredictMode({ stage, controls, out, timer, getSpeed, getUnits, getDifficulty }) {
   const sidesBox = controls.querySelector('[data-sides="predict"]');
   const steppers = [...sidesBox.querySelectorAll('.stepper')];
   const randomBtn = controls.querySelector('[data-action="random"]');
   const revealBtn = controls.querySelector('[data-action="reveal"]');
   const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'total', () => cover());
-  const timer = createTimer(timerEl, controls.querySelector('[data-action="timer"]'));
-  initSegmented(controls.querySelector('[data-seg="timer"]'), String(DEFAULTS.timer), (value) => timer.setLength(Number(value)));
+  timer.addControls(controls);
 
   const lines = createVolumeLines(out, getUnits, { ask: 'What is the volume?' });
   let revealed = false;
@@ -150,7 +149,11 @@ function segmentPath(i, n) {
 
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
-function createTimer(el, button) {
+// One stopwatch for both Predicts (one box, or Composite): each has its own
+// Start button and length choice, kept in step.
+export function createTimer(el) {
+  const buttons = [];
+  const lengthSegs = [];
   const segs = el.querySelector('.timer-segs');
   const track = el.querySelector('.timer-track');
   const num = el.querySelector('.timer-num');
@@ -189,8 +192,10 @@ function createTimer(el, button) {
     el.classList.toggle('is-running', state === 'running');
     el.classList.toggle('is-done', state === 'done');
     if (state !== 'running') el.classList.remove('is-ending');
-    button.textContent = state === 'running' ? 'Stop' : 'Start';
-    button.setAttribute('aria-pressed', String(state === 'running'));
+    for (const button of buttons) {
+      button.textContent = state === 'running' ? 'Stop' : 'Start';
+      button.setAttribute('aria-pressed', String(state === 'running'));
+    }
   }
 
   // The stopwatch keeps real time, even through a stalled frame
@@ -224,7 +229,6 @@ function createTimer(el, button) {
     paint(length);
   }
 
-  button.addEventListener('click', () => toggle());
   function toggle() {
     if (stopFrames) stop();
     else start();
@@ -232,13 +236,23 @@ function createTimer(el, button) {
 
   makeSegments();
   stop();
+  function setLength(seconds) {
+    length = seconds;
+    for (const seg of lengthSegs) if (seg.value !== String(seconds)) seg.set(String(seconds));
+    makeSegments();
+    stop();
+  }
   return {
     toggle,
     stop,
-    setLength(seconds) {
-      length = seconds;
-      makeSegments();
-      stop();
+    setLength,
+    // A pane's Start button and 15 / 30 / 60 choice
+    addControls(pane) {
+      const button = pane.querySelector('[data-action="timer"]');
+      buttons.push(button);
+      button.addEventListener('click', () => toggle());
+      lengthSegs.push(initSegmented(pane.querySelector('[data-seg="timer"]'), String(length), (value) => setLength(Number(value))));
+      setState(stopFrames ? 'running' : 'idle');
     },
   };
 }
