@@ -374,6 +374,18 @@ html:not(.ready) .stage-canvas { opacity: 0; }
               color var(--t-ui) var(--ease), transform var(--t-ui) var(--ease), opacity var(--t-ui) var(--ease),
               flex-grow var(--t-small) var(--ease), margin var(--t-small) var(--ease), padding var(--t-small) var(--ease);
 }
+/* Chisel's Undo and Put back: square buttons with an icon */
+.btn.icon-only { width: var(--control-h); padding: 0; display: grid; place-items: center; }
+.btn.icon-only svg {
+  width: 52%;
+  height: 52%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* Separate layers and its small menu button, as one control */
 .split { display: flex; position: relative; }
 .split > .btn:first-child { flex: 1 1 auto; min-width: 0; padding: 0 calc(12 * var(--u)); border-top-right-radius: 0; border-bottom-right-radius: 0; }
@@ -939,6 +951,8 @@ html:not(.ready) .stage-canvas { opacity: 0; }
   touch-action: none;
 }
 .stage-drag:active { cursor: grabbing; }
+/* The chisel: over a cube the pointer becomes a crosshair */
+.stage-drag.is-carving, .stage-drag.is-carving:active { cursor: crosshair; }
 .no-webgl {
   position: absolute;
   left: 50%;

@@ -13,6 +13,7 @@
 //           the default), 0 length (like the side) or 1 width (like the front).
 //           Separate layers, layer colors and the build all follow it.
 //   ghost   true to show the hidden cubes inside a see-through box (Hidden cubes)
+//   removed cube slots taken out (Build's chisel); the box stays as cubes
 // An arrow is { at: [x, y, z], dir: [x, y, z] }: the Missing side "?" arrow.
 
 import * as THREE from 'three';
@@ -220,7 +221,9 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   const turnQ = new THREE.Quaternion();
   const upNow = new THREE.Vector3();
   let spinSign = 1;
+  let grab = null; // the chisel claims a press that lands on a cube
   const turner = createTurnControls(dragArea, {
+    grab: (event) => grab?.(event) ?? false,
     onStart() {
       takeOver();
       // Upside-down, a sideways drag spins the other way, so the side nearest
@@ -322,6 +325,84 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     upCam.copy(Y).applyQuaternion(qInv.copy(view.q).invert());
     return upOnScreen(upCam.toArray());
   }
+  // ---------- Hidden cubes, from wherever the viewer is ----------
+  // Which way the viewer looks from along x, y and z: 1, −1, or 0 when that
+  // axis is (nearly) face-on. Cubes whose neighbors cover every side the
+  // viewer could see are hidden; as the box turns, the set eases to match.
+  const FACE_ON = 0.1; // closer to face-on than this (about 6°), that side can't be seen
+  let viewSigns = [1, 1, 1];
+  let onHidden = () => {};
+  const towardNow = new THREE.Vector3();
+  function tellHidden() { onHidden(); }
+  function updateViewSigns() {
+    towardNow.set(0, 0, 1).applyQuaternion(view.q);
+    const next = towardNow.toArray().map((c) => (Math.abs(c) < FACE_ON ? 0 : Math.sign(c)));
+    if (same(next, viewSigns)) return;
+    viewSigns = next;
+    for (const item of items.values()) {
+      item.cubes.view = [...next];
+      item.cubes.findHidden(true);
+      easeInner(item, true);
+    }
+    dirty = true;
+    tellHidden();
+  }
+  // The solid's hidden block: the box less one layer on each side the viewer
+  // sees. Kept as insets (0 or 1 per side), eased when the view changes.
+  function innerInsets() {
+    return { lo: viewSigns.map((v) => (v < 0 ? 1 : 0)), hi: viewSigns.map((v) => (v > 0 ? 1 : 0)) };
+  }
+  function easeInner(item, animate) {
+    const to = innerInsets();
+    const from = { lo: [...item.inset.lo], hi: [...item.inset.hi] };
+    item.insetTween?.cancel();
+    item.insetTween = tween(animate ? DURATION.small3d : 0, (t) => {
+      for (let a = 0; a < 3; a++) {
+        item.inset.lo[a] = lerp(from.lo[a], to.lo[a], t);
+        item.inset.hi[a] = lerp(from.hi[a], to.hi[a], t);
+      }
+      dirty = true;
+    });
+  }
+  // How many cubes the box holds, and how many of them the viewer can't see
+  function hiddenCounts(id = 'main') {
+    const item = items.get(id);
+    if (!item) return { present: 0, hidden: 0 };
+    const [l, w, h] = item.goal.size;
+    if (style === 'cubes' && item.goal.size.every((v) => v <= CUBE_LIMIT)) return item.cubes.counts();
+    const sides = [l, h, w];
+    return { present: l * w * h, hidden: sides.reduce((p, n, a) => p * Math.max(0, n - Math.abs(viewSigns[a])), 1) };
+  }
+
+  // ---------- Picking cubes (Build's chisel) ----------
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  // The cube under the page point (x, y), as [i, j, k], or null
+  function pickCube(x, y, id = 'main') {
+    const item = items.get(id);
+    if (!item || style !== 'cubes' || item.removing) return null;
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const { origin, direction } = raycaster.ray;
+    const dir = WORLD[item.sepAxis];
+    const layerDir = [dir === 0 ? 1 : 0, dir === 1 ? 1 : 0, dir === 2 ? 1 : 0];
+    return item.cubes.pick(origin.toArray(), direction.toArray(), item.shown.at, item.sep, layerDir);
+  }
+  // Light up these cubes (slots) in the accent color, and let the rest go back
+  let marked = [];
+  function mark(slots, id = 'main') {
+    const item = items.get(id);
+    if (!item) return;
+    const next = new Set(slots);
+    const off = marked.filter((s) => !next.has(s));
+    const on = slots.filter((s) => !marked.includes(s));
+    item.cubes.accentSlots(off, 0, DURATION.small3d * 0.6);
+    item.cubes.accentSlots(on, 1, 90);
+    marked = [...slots];
+    dirty = true;
+  }
+
   let onOrient = () => {};
   let lastOrient = '';
   function reportOrientation() {
@@ -336,6 +417,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
 
   function makeItem(id) {
     const cubes = new CubeBox({ colors: colorSet(theme, palette, 'normal'), accent, bg });
+    cubes.view = [...viewSigns];
     const solid = new SolidBox({ colors: colorSet(theme, palette, 'normal'), accent });
     const inner = new SolidBox({ colors: accent, accent });
     // The inside walls of up to two cut-out notches
@@ -378,6 +460,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       sepAxis: 2, sepAxisGoal: 2,                  // ...along this side (layerAxis)
       band: { axis: 2, old: 2, mix: 1, tween: null }, // layer colors run this way (fading from old)
       ghost: 0, ghostGoal: 0, ghostTween: null,    // Hidden cubes
+      inset: innerInsets(), insetTween: null,      // ...the solid's hidden block, by the view
       build: null, clip: null, solidAccent: 0,     // a running build
       goal: { at: [0, 0, 0], size: [0, 0, 0] },
       shown: { at: [0, 0, 0], size: [0, 0, 0] },
@@ -535,7 +618,9 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     const animate = (options.animate ?? true) && started;
     shapes = list;
     arrow = options.arrow ?? null;
-    const nextStyle = forceSolid || list.some((s) => s.size.some((v) => v > CUBE_LIMIT)) ? 'solid' : 'cubes';
+    const tooBig = list.some((s) => s.size.some((v) => v > CUBE_LIMIT));
+    const chiseled = list.some((s) => s.removed?.length);
+    const nextStyle = tooBig || (forceSolid && !chiseled) ? 'solid' : 'cubes';
     const ids = new Set(list.map((s) => s.id ?? 'main'));
     let fitMs = DURATION.small3d; // the camera follows the slowest shape change
     for (const item of items.values()) if (!ids.has(item.id)) removeItem(item, animate);
@@ -579,9 +664,11 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
           dirty = true;
         });
       }
-      // Notches cut out of this box: [{ at, size }] from its corner
+      // Notches cut out of this box: [{ at, size }] from its corner; and
+      // single cubes taken out (chisel)
       const holes = shape.holes ?? [];
-      const holesKey = JSON.stringify(holes);
+      const removed = shape.removed ?? [];
+      const holesKey = JSON.stringify(holes) + removed.join(',');
       const holesChanged = holesKey !== item.holesKey;
       if (holesChanged) {
         item.holes = holes.map(({ at, size }) => ({ lo: [at[0], at[1], at[2]], hi: [at[0] + size[0], at[1] + size[2], at[2] + size[1]] }));
@@ -590,7 +677,10 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       // Cubes only exist up to the cube limit. While hidden they jump; while showing they scale.
       if (!item.build && shape.size.every((v) => v <= CUBE_LIMIT)) {
         item.cubes.size = [...shape.size];
-        if (holesChanged) item.cubes.setRemoved(holeSlots(holes), animate && solidMix < 1 && options.instant !== true);
+        if (holesChanged) {
+          item.cubes.setRemoved([...holeSlots(holes), ...removed], animate && solidMix < 1 && options.instant !== true);
+          tellHidden();
+        }
         else item.cubes.setSize(shape.size, animate && solidMix < 1);
       }
       if (isNew) setFade(item, 1, animate);
@@ -986,7 +1076,10 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       item.inner.uniforms.uOffset.value.set(at[0], at[1], at[2]);
       item.inner.uniforms.uTop.value = top;
       if (item.cut) item.inner.setShape([0, 0, 0], [0, 0, 0], 0, 0);
-      else item.inner.setShape([0, 0, 0], [l - 1, h - 1, w - 1], layered ? Math.ceil(n - 1) : 0, item.sep, dir);
+      else {
+        const { lo, hi } = item.inset; // world x, y, z
+        item.inner.setShape(lo, [l - hi[0], h - hi[1], w - hi[2]], layered ? Math.ceil(n) : 0, item.sep, dir);
+      }
       // Cut-out notches: the box skips them and their walls show inside it
       item.solid.setHoles(item.holes);
       item.walls.forEach((wall, i) => {
@@ -1329,7 +1422,10 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     turner.update(dt); // a flick still turning
     const moved = turned;
     turned = false;
-    if (moved) reportOrientation();
+    if (moved) {
+      reportOrientation();
+      updateViewSigns();
+    }
     let busy = false;
     const playNow = playback.now(now);
     for (const item of items.values()) busy = item.cubes.update(playNow) || busy;
@@ -1380,6 +1476,16 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     cancelBuild: (id = 'main') => { const item = items.get(id); if (item) cancelBuild(item); },
     get building() { return [...items.values()].some((i) => i.build); },
     get style() { return style; },
+    // Hidden cubes from the viewer's side: { present, hidden }; fn() runs when they change
+    hiddenCounts,
+    onHidden(fn) { onHidden = fn; },
+    // The chisel: the cube under a page point, lighting cubes up, and
+    // fn(pointerdown event) → true to keep a press from turning the box
+    pickCube,
+    mark,
+    setGrab(fn) { grab = fn; },
+    dragArea,
+    get cubeLimit() { return CUBE_LIMIT; },
     // For checks from the browser console
     debug: { renderer, camera, items, view },
   };

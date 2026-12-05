@@ -435,6 +435,9 @@ export function card({ label, value, unit = null, work = null, kind = '' }) {
 // length; 1 width): the base is then the other two sides.
 export function createVolumeLines(out, getUnits, { ask = null } = {}) {
   const r = createReadout(out, getUnits);
+  // Cubes the chisel took out: "4 × 3 × 3 − 5", and the base and layers step aside
+  const cutPart = h('span', { class: 'cut-part', hidden: '' }, ' − ', r.num('cut'));
+  let taken = 0;
   // Under the card: the formula, l × w × h, until the build brings the numbers
   const letter = (text, i) => h('span', { class: `n ${DIMS[i]}` }, text);
   const answer = card({
@@ -443,7 +446,7 @@ export function createVolumeLines(out, getUnits, { ask = null } = {}) {
     unit: r.word((v, u) => plural(v.V, ...u.volume)),
     work: [
       r.step(h('span', {}, letter('l', 0), ' × ', letter('w', 1), ' × ', letter('h', 2)), 'formula'),
-      r.step(h('span', {}, r.side('l', 0), ' × ', r.side('w', 1), ' × ', r.side('h', 2)), 'vwork'),
+      r.step(h('span', {}, r.side('l', 0), ' × ', r.side('w', 1), ' × ', r.side('h', 2), cutPart), 'vwork'),
     ],
     kind: 'answer is-off',
   });
@@ -467,7 +470,7 @@ export function createVolumeLines(out, getUnits, { ask = null } = {}) {
   const valuesFor = (size, k = size[axis]) => {
     const [l, w, hh] = size;
     const B = size[faces[0]] * size[faces[1]];
-    return { l, w, h: hh, b1: size[faces[0]], b2: size[faces[1]], B, k, Vk: B * k, V: l * w * hh };
+    return { l, w, h: hh, b1: size[faces[0]], b2: size[faces[1]], B, k, Vk: B * k, V: l * w * hh - taken, cut: taken };
   };
   let box = [1, 1, 1];
   let landed = 0;
@@ -483,7 +486,7 @@ export function createVolumeLines(out, getUnits, { ask = null } = {}) {
     box = next;
     r.mask(false);
     r.set(valuesFor(box), animate);
-    r.show(STEPS);
+    r.show(STEPS, taken === 0);
     numbersOn(true);
     answer.classList.remove('is-off');
   }
@@ -492,6 +495,11 @@ export function createVolumeLines(out, getUnits, { ask = null } = {}) {
     readout: r,
     answer,
     showAll,
+    // How many cubes the chisel took out (Build); call showAll after
+    setTaken(n) {
+      taken = n;
+      cutPart.hidden = n === 0;
+    },
     // The side that counts the layers; the numbers follow at once
     setAxis(next) {
       axis = next;

@@ -96,6 +96,15 @@
             </div>
             <button class="btn" data-toggle="hidden" aria-pressed="false">Hidden cubes</button>
           </div>
+          <div class="row">
+            <button class="btn" data-toggle="chisel" aria-pressed="false" title="Chisel (K): click a cube to take it out, or drag across cubes">Chisel</button>
+            <button class="btn fixed icon-only" data-action="undo" aria-label="Put back the last cut" title="Put back the last cut (Z)" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+            </button>
+            <button class="btn fixed icon-only" data-action="restore" aria-label="Put every cube back" title="Put every cube back" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7z"/><path d="M4.5 7.7L12 12l7.5-4.3M12 12v8.5"/></svg>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -364,6 +373,8 @@
       <div><dt><kbd>H</kbd></dt><dd>Hide or show numbers</dd></div>
       <div><dt><kbd>L</kbd></dt><dd>Separate layers, or Split</dd></div>
       <div><dt><kbd>X</kbd></dt><dd>Hidden cubes</dd></div>
+      <div><dt><kbd>K</kbd></dt><dd>Chisel</dd></div>
+      <div><dt><kbd>Z</kbd></dt><dd>Put back the last cut</dd></div>
       <div><dt><kbd>S</kbd></dt><dd>Auto or Solid</dd></div>
       <div><dt><kbd>R</kbd></dt><dd>Random box or shape, or New problem</dd></div>
       <div><dt><kbd>T</kbd></dt><dd>Timer</dd></div>

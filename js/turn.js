@@ -10,6 +10,7 @@
 //                                pointer moved right), tip for up and down
 //                                (the pointer moved down)
 //   onZoom(factor)               multiply the zoom by factor
+//   grab(event)                  true to leave this press alone (it's the chisel's)
 
 import { reducedMotion } from './anim.js';
 
@@ -17,7 +18,7 @@ const SPEED = 0.9;        // a drag the stage's height turns the box this many h
 const DAMPING = 170;      // ms for a flick to slow to about a third
 const FLICK_WINDOW = 80;  // ms of movement that set a flick's speed
 
-export function createTurnControls(element, { onStart, onTurn, onZoom }) {
+export function createTurnControls(element, { onStart, onTurn, onZoom, grab = () => false }) {
   const pointers = new Map(); // id -> { x, y }
   let flick = null;           // after a flick: { spin, tip } in radians per ms
   let recent = [];            // the last moves: { t, spin, tip }
@@ -35,6 +36,8 @@ export function createTurnControls(element, { onStart, onTurn, onZoom }) {
 
   element.addEventListener('pointerdown', (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    // Something else (the chisel) can take a one-finger press for itself
+    if (!pointers.size && grab(event)) return;
     element.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     flick = null;

@@ -6,8 +6,10 @@
 // a presence (0 gone, 1 in place), a drop (how far above its place it is, for
 // the build), and an accent amount (the newest layer, and hidden cubes).
 //
-// Hidden cubes: cubes you can't see from the start view are drawn solid in the
-// accent color while the rest turn into see-through ghosts (uGhost 0 to 1).
+// Hidden cubes: cubes you can't see from where the viewer is are drawn solid
+// in the accent color, striped, while the rest turn into see-through ghosts
+// (uGhost 0 to 1). As the box turns, cubes that become hidden grow inside
+// their ghosts and cubes that come into view shrink away (aHidden eases).
 // That takes three passes (see scene.js): the hidden cubes, then the ghosts'
 // depth, then the ghosts blended on top.
 
@@ -21,7 +23,7 @@ const vertexShader = /* glsl */ `
   attribute float aP;       // presence, 0 to 1
   attribute float aDrop;    // height above its place, in cubes
   attribute float aAccent;  // 0 = this box's colors, 1 = accent colors
-  attribute float aHidden;  // 1 if the cube can't be seen from the start view
+  attribute float aHidden;  // 1 if the viewer can't see the cube (eased, 0 to 1)
   uniform vec3 uOffset;
   uniform float uGap;
   uniform float uTop;
@@ -39,26 +41,30 @@ const vertexShader = /* glsl */ `
   varying float vMidOld;
   varying float vP;
   varying float vAccent;
+  varying float vHid;
 
   void main() {
-    bool hidden = aHidden > 0.5;
     bool ghosting = uGhost > 0.001;
     bool show = aP > 0.001;
-    if (uPass > 0.5 && uPass < 1.5) show = show && (!ghosting || hidden);
-    if (uPass > 1.5) show = show && ghosting && !hidden;
+    bool solidPass = uPass > 0.5 && uPass < 1.5;
+    if (solidPass) show = show && (!ghosting || aHidden > 0.001);
+    if (uPass > 1.5) show = show && ghosting && aHidden < 0.999;
     if (!show) {
       gl_Position = vec4(0.0, 0.0, 2.0, 1.0); // outside the view: nothing drawn
       return;
     }
     vec3 cell = uOffset + aCell + 0.5;
-    vec3 p = cell + uLayerDir * dot(aCell, uLayerDir) * uSep + uDropDir * aDrop + position * (1.0 - uGap) * aP;
+    // A cube turning hidden grows inside its ghost; one coming into view shrinks away
+    float grow = solidPass && ghosting ? aHidden : 1.0;
+    vec3 p = cell + uLayerDir * dot(aCell, uLayerDir) * uSep + uDropDir * aDrop + position * (1.0 - uGap) * aP * grow;
     vY = cell.y + position.y; // height above the floor, in cubes
     vMid = dot(cell, uBandDir);       // the middle of its layer, counted the way the layers run
     vMidOld = dot(cell, uBandDirOld);
     vUv = uv;
     vNormal = normal;
     vP = aP;
-    vAccent = max(aAccent, hidden ? uGhost : 0.0);
+    vAccent = max(aAccent, aHidden > 0.001 ? uGhost : 0.0);
+    vHid = aHidden;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   }
 `;
@@ -83,6 +89,7 @@ const fragmentShader = /* glsl */ `
   varying float vMidOld;
   varying float vP;
   varying float vAccent;
+  varying float vHid;
   ${FACE_GLSL}
 
   void main() {
@@ -94,13 +101,22 @@ const fragmentShader = /* glsl */ `
     }
     vec3 face = mix(own, faceColor(uAccent, vNormal, heightT(vY, uTop, 0.0)), vAccent);
     vec3 edge = mix(uColors[${EDGE}], uAccent[${EDGE}], vAccent);
+    // Hidden cubes, while ghosting: diagonal stripes of a lighter tone
+    if (uPass > 0.5 && uPass < 1.5 && uGhost > 0.001) {
+      float t = (vUv.x + vUv.y) * 2.5;
+      float d = abs(fract(t) - 0.5);
+      float aa = fwidth(t);
+      float band = smoothstep(0.25 - aa, 0.25 + aa, d);
+      face = mix(face, mix(face, edge, 0.32), band * uGhost);
+    }
     float e = borderLine(min(vUv, 1.0 - vUv), fwidth(vUv), uEdgePx);
     vec3 col = mix(face, edge, e * uEdgeAlpha);
     col = mix(uBg, col, 0.35 + 0.65 * vP); // a cube brightens as it grows in
     float a = uAlpha;
     if (uPass > 1.5) {
-      // Ghosts: faces nearly clear, edges still faintly there
-      a *= mix(mix(1.0, 0.13, uGhost), mix(1.0, 0.5, uGhost), e);
+      // Ghosts: faces nearly clear, edges still faintly there; a ghost
+      // fades as its cube turns hidden
+      a *= mix(mix(1.0, 0.13, uGhost), mix(1.0, 0.5, uGhost), e) * (1.0 - vHid);
     }
     gl_FragColor = vec4(col * a, a);
   }
@@ -186,9 +202,7 @@ export class CubeBox {
     this.p = new Channel(count, geometry, 'aP');
     this.drop = new Channel(count, geometry, 'aDrop');
     this.accent = new Channel(count, geometry, 'aAccent');
-    this.hidden = new Float32Array(count);
-    this.hiddenAttr = new THREE.InstancedBufferAttribute(this.hidden, 1).setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute('aHidden', this.hiddenAttr);
+    this.hid = new Channel(count, geometry, 'aHidden');
     // Cells taken out of the box (a cut-out, or chiseled away)
     this.removed = new Uint8Array(count);
     // Which way the viewer looks from, per axis (x, y up, z front): 1, −1, or
@@ -237,7 +251,7 @@ export class CubeBox {
   }
 
   // Show l × w × h cubes. With animate, cubes that join or leave scale and fade.
-  setSize([l, w, h], animate) {
+  setSize([l, w, h], animate = false) {
     this.size = [l, w, h];
     const now = playback.now();
     for (let k = 0; k < L; k++) for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
@@ -247,7 +261,7 @@ export class CubeBox {
         this.p.animate(s, target, now, animate ? DURATION.small3d : 0);
       }
     }
-    this.findHidden();
+    this.findHidden(animate);
   }
 
   // Takes out cells ([s, ...] slots, or none) and shows the box without them
@@ -257,37 +271,85 @@ export class CubeBox {
     this.setSize(this.size, animate);
   }
 
-  // Marks the cubes the viewer can't see. Returns true if any changed.
-  findHidden() {
+  // Marks the cubes the viewer can't see (eased with animate). Returns true
+  // if any changed.
+  findHidden(animate = false) {
     const [l, w, h] = this.size;
     const [vx, vy, vz] = this.view;
+    const now = playback.now();
+    const ms = animate ? DURATION.small3d : 0;
     let changed = false;
+    const mark = (s, hidden) => {
+      if (this.hid.target(s) === hidden) return;
+      this.hid.animate(s, hidden, now, ms);
+      changed = true;
+    };
     for (let k = 0; k < h; k++) for (let j = 0; j < w; j++) for (let i = 0; i < l; i++) {
-      const s = slot(i, j, k);
       const hidden = !this.noHidden && this.has(i, j, k)
         && (!vx || this.has(i + vx, j, k))
         && (!vy || this.has(i, j, k + vy))
         && (!vz || this.has(i, j + vz, k)) ? 1 : 0;
-      if (this.hidden[s] !== hidden) {
-        this.hidden[s] = hidden;
-        changed = true;
-      }
+      mark(slot(i, j, k), hidden);
     }
     // Cells outside the box are never hidden
     if (this.lastSize && this.lastSize.some((v, a) => v > this.size[a])) {
-      for (let s = 0; s < this.hidden.length; s++) {
+      for (let s = 0; s < this.hid.v.length; s++) {
         const i = s % L;
         const j = Math.floor(s / L) % L;
         const k = Math.floor(s / (L * L));
-        if ((i >= l || j >= w || k >= h) && this.hidden[s]) {
-          this.hidden[s] = 0;
-          changed = true;
-        }
+        if (i >= l || j >= w || k >= h) mark(s, 0);
       }
     }
     this.lastSize = [...this.size];
-    if (changed) this.hiddenAttr.needsUpdate = true;
     return changed;
+  }
+
+  // How many cubes are in the box, and how many of them are hidden
+  counts() {
+    const [l, w, h] = this.size;
+    let present = 0;
+    let hidden = 0;
+    for (let k = 0; k < h; k++) for (let j = 0; j < w; j++) for (let i = 0; i < l; i++) {
+      if (!this.has(i, j, k)) continue;
+      present += 1;
+      if (this.hid.target(slot(i, j, k)) > 0.5) hidden += 1;
+    }
+    return { present, hidden };
+  }
+
+  // The cube under a ray (origin and direction in world space, the box's
+  // corner at offset), as [i, j, k], or null. Separated layers count.
+  pick(origin, dir, offset, sep = 0, layerDir = [0, 1, 0]) {
+    const [l, w, h] = this.size;
+    let best = null;
+    let bestT = Infinity;
+    const lo = [0, 0, 0];
+    const hi = [0, 0, 0];
+    for (let k = 0; k < h; k++) for (let j = 0; j < w; j++) for (let i = 0; i < l; i++) {
+      if (!this.has(i, j, k) || this.p.target(slot(i, j, k)) < 0.5) continue;
+      const cell = [i, k, j]; // world x, y, z
+      const lift = (cell[0] * layerDir[0] + cell[1] * layerDir[1] + cell[2] * layerDir[2]) * sep;
+      let t0 = -Infinity;
+      let t1 = Infinity;
+      for (let a = 0; a < 3; a++) {
+        lo[a] = offset[a] + cell[a] + layerDir[a] * lift;
+        hi[a] = lo[a] + 1;
+        if (Math.abs(dir[a]) < 1e-9) {
+          if (origin[a] < lo[a] || origin[a] > hi[a]) { t0 = Infinity; break; }
+          continue;
+        }
+        let ta = (lo[a] - origin[a]) / dir[a];
+        let tb = (hi[a] - origin[a]) / dir[a];
+        if (ta > tb) [ta, tb] = [tb, ta];
+        t0 = Math.max(t0, ta);
+        t1 = Math.min(t1, tb);
+      }
+      if (t0 <= t1 && t0 < bestT) {
+        bestT = t0;
+        best = [i, j, k];
+      }
+    }
+    return best;
   }
 
   // ---------- Build ----------
@@ -369,10 +431,11 @@ export class CubeBox {
     const a = this.p.update(now);
     const b = this.drop.update(now);
     const c = this.accent.update(now);
-    return a || b || c;
+    const d = this.hid.update(now);
+    return a || b || c || d;
   }
 
-  get busy() { return this.p.active.size + this.drop.active.size + this.accent.active.size > 0; }
+  get busy() { return this.p.active.size + this.drop.active.size + this.accent.active.size + this.hid.active.size > 0; }
 
   // How the cubes are drawn this pass:
   //   'normal'  every cube, opaque
