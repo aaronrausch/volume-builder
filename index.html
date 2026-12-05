@@ -42,9 +42,20 @@
         <span class="visually-hidden">Units</span>
         <select id="units">
           <option value="units">cubic units</option>
-          <option value="cm">cm³</option>
-          <option value="in">in³</option>
-          <option value="ft">ft³</option>
+          <optgroup label="Metric">
+            <option value="mm">mm³</option>
+            <option value="cm">cm³</option>
+            <option value="m">m³</option>
+          </optgroup>
+          <optgroup label="Customary">
+            <option value="in">in³</option>
+            <option value="ft">ft³</option>
+            <option value="yd">yd³</option>
+          </optgroup>
+          <optgroup label="Solid only">
+            <option value="km">km³</option>
+            <option value="mi">mi³</option>
+          </optgroup>
         </select>
       </label>
       <div class="palette">
@@ -405,6 +416,7 @@
       <div><dt><kbd>U</kbd></dt><dd>Level</dd></div>
       <div><dt><kbd>0</kbd></dt><dd>Start view</dd></div>
       <div><dt><kbd>C</kbd></dt><dd>Box colors</dd></div>
+      <div><dt><kbd>B</kbd></dt><dd>Cubes: snap, pixel, wood…</dd></div>
       <div><dt><kbd>D</kbd></dt><dd>Light or dark</dd></div>
       <div><dt><kbd>M</kbd></dt><dd>Mute</dd></div>
       <div><dt><kbd>?</kbd></dt><dd>This sheet</dd></div>
@@ -437,6 +449,10 @@
           <div class="set-block">
             <span class="set-label">Box colors</span>
             <div class="choices" id="palette-choices" role="radiogroup" aria-label="Box colors"></div>
+          </div>
+          <div class="set-block">
+            <span class="set-label">Cubes</span>
+            <div class="choices seven" id="block-choices" role="radiogroup" aria-label="Cubes"></div>
           </div>
         </section>
         <section class="set-group">

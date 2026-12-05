@@ -66,10 +66,10 @@ This works without the internet, so it is also a backup if the school network bl
 - **Full screen gives the biggest picture.** Press **F11** on Windows, or **Control + Command + F** on a Mac.
 - Everything scales to fit the window. It is designed for 1920 × 1080 and also works at 1280 × 720 and 1024 × 768.
 - In a bright room, press **D** for light mode. Press **C** to try other box colors.
-- The button with two sliders at the top right opens **Settings**: a background, box colors (some give every layer its own color), your own color for each layer, and switches for the timer, the sounds and the side labels (with their numbers, lines only, or none, and thin, medium or thick lines).
+- The button with two sliders at the top right opens **Settings**: a background, box colors (some give every layer its own color), the cubes' style (snap cubes, mixed or worn snap cubes, pixel, wood or a pattern per layer; or press **B**), your own color for each layer, and switches for the timer, the sounds and the side labels (with their numbers, lines only, or none, and thin, medium or thick lines).
 - Drag the box to turn it any way, even upside down. Press **U** (or the button beside the views) to stand it upright again.
 - Press **P** to pause a build mid-way and talk about it, and **P** again to go on.
-- The app remembers your units, speed, sound, colors, background, light or dark, your Settings choices and the last mode, in this browser on this computer.
+- The app remembers your units, speed, sound, colors, cube style, background, light or dark, your Settings choices and the last mode, in this browser on this computer.
 
 ## Change the limits
 
@@ -101,7 +101,7 @@ Press **?** in the app to see these on screen.
 | Shift + X | Lock the hidden cubes, so you can turn the box and see them (Build) |
 | K | Chisel on or off: click a cube to take it out (Build) |
 | Z | Put back the last chisel cut (Build) |
-| S | Switch between Auto and Solid drawing |
+| S | Switch between Auto and Solid drawing (km³ and mi³ are always solid) |
 | ← → | Turn the box |
 | ↑ ↓ | Tilt the box |
 | U | Level: stand the box upright |
@@ -111,6 +111,7 @@ Press **?** in the app to see these on screen.
 | R | Random box, Random shape or New shape, or New problem (Missing side) |
 | T | Start or stop the timer (Predict) |
 | C | Next box colors (Shift + C goes back) |
+| B | Next cube style: snap cubes, pixel, wood… (Shift + B goes back) |
 | D | Light or dark |
 | M | Mute or unmute |
 | ? | Show or hide the shortcut sheet |
@@ -141,7 +142,8 @@ js/scene.js           the 3D stage: camera, side labels, transitions, Level and 
 js/turn.js            dragging to turn the box, and zooming
 js/cubes.js           the separate cubes, how they build, hidden cubes and the chisel's pick
 js/solid.js           the solid box with its grid, for big sizes
-js/shading.js         box colors and crisp edges
+js/shading.js         box colors, crisp edges and the cube styles
+js/block-tiles.js     the little cube-style pictures in Settings
 js/color.js           the smooth color steps for layer colors and your own colors
 js/composite.js       composite shapes: where each box goes, cut-outs, random shapes
 js/anim.js            easing, timing and the clock that Pause stops

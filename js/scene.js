@@ -22,7 +22,7 @@ import { sideLabel, formatNumber, buildTimeline, growTimeline, levelView, upOnSc
 import { tween, onFrame, reducedMotion, lerp, ease, playback } from './anim.js';
 import { CubeBox, cubeSlot } from './cubes.js';
 import { SolidBox } from './solid.js';
-import { colorSet, backgroundColor, resolveSet, bandMode, floorColor } from './shading.js';
+import { colorSet, backgroundColor, resolveSet, bandMode, floorColor, BLOCK_STYLES } from './shading.js';
 import { createTurnControls } from './turn.js';
 
 const DEG = Math.PI / 180;
@@ -71,7 +71,7 @@ const spread = (size, sep, axis = 2) => size.map((v, k) => (k === axis ? standin
 const WORLD = [0, 2, 1];
 const setDir = (v, axis) => v.set(WORLD[axis] === 0 ? 1 : 0, WORLD[axis] === 1 ? 1 : 0, WORLD[axis] === 2 ? 1 : 0);
 
-export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', palette = 'ocean', background = 'glow' }) {
+export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', palette = 'ocean', background = 'glow', blocks = 'smooth' }) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -83,7 +83,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     const nothing = () => {};
     return {
       ok: false, setShapes: nothing, setForceSolid: nothing, setView: nothing, turn: nothing, tilt: nothing, level: nothing,
-      setUnits: nothing, setLabels: nothing, setTheme: nothing, setPalette: nothing, setBackground: nothing, screenBox: () => null,
+      setUnits: nothing, setLabels: nothing, setTheme: nothing, setPalette: nothing, setBackground: nothing, setBlocks: nothing, screenBox: () => null,
       build: () => null, grow: () => null, cancelBuild: nothing, pause: nothing, onPlay: nothing, onOrient: nothing,
       style: 'cubes', building: false, paused: false,
     };
@@ -112,6 +112,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   let shapes = [];
   let arrow = null;
   let style = 'cubes';
+  let blockStyle = Math.max(0, BLOCK_STYLES.indexOf(blocks)); // how each cube looks (shading.js)
   let solidMix = 0;
   let mixTween = null;
   let dirty = true;
@@ -502,6 +503,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       vis: [1, 1, 1], // which face of each pair the viewer sees, for the side labels
     };
     styleItem(item);
+    blockItem(item);
     return item;
   }
 
@@ -514,9 +516,13 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       box.uniforms.uColors.value = set;
       box.uniforms.uAccent.value = accent;
       box.uniforms.uBands.value = bands;
+      // Mixed snap cubes and natural wood on the main box only: Composite's
+      // other boxes keep their own colors
+      box.uniforms.uNatural.value = name === 'normal' ? 1 : 0;
     }
     item.inner.uniforms.uColors.value = accent;
     item.inner.uniforms.uAccent.value = accent;
+    item.inner.uniforms.uNatural.value = 0;
     item.cubes.uniforms.uBg.value = bg;
     const glowColor = resolveSet(theme, palette, name).glow;
     if (glowColor) item.glow.style.setProperty('--c', glowColor);
@@ -550,6 +556,17 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     if (next === background) return;
     background = next;
     recolor();
+  }
+  // Snap cubes, pixel, wood... (BLOCK_STYLES)
+  function blockItem(item) {
+    for (const box of [item.cubes, item.solid, item.inner, ...item.walls]) box.uniforms.uBlock.value = blockStyle;
+  }
+  function setBlocks(name) {
+    const next = Math.max(0, BLOCK_STYLES.indexOf(name));
+    if (next === blockStyle) return;
+    blockStyle = next;
+    for (const item of items.values()) blockItem(item);
+    dirty = true;
   }
 
   function setFade(item, to, animate, onDone) {
@@ -1569,6 +1586,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     setTheme,
     setPalette,
     setBackground,
+    setBlocks,
     pause,
     // fn({ running, paused }) whenever a build starts or ends, or pauses
     onPlay(fn) { onPlay = fn; lastPlay = ''; tellPlay(); },

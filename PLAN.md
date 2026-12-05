@@ -272,3 +272,12 @@ What you asked for, and what changed (SPEC has the details, each with a dated no
 - Arrow seen from nearly above: it leaves the slice and the box; fully shown.
 - `node --test`: 45 pass. Screenshots of each at 1920 × 1080; no console errors.
 
+## Phase 9: more units and cube styles (2026-12-05)
+
+1. **Units:** mm³, m³ and yd³ join cm³, in³ and ft³, grouped Metric and Customary. km³ and mi³ sit under Solid only: they turn Solid on and grey out Auto (S does nothing), and the teacher's own Auto or Solid comes back on any other unit.
+2. **Cube styles** (Settings → Cubes, key B): Smooth, Snap (snap cubes in the box colors), Mixed (ten classroom colors), Worn (faded, rubbed and scratched), Pixel (a pixel-art look of our own), Wood and Patterns (one pattern per layer). All drawn in the shaders, on the cubes and the solid alike. Composite's B and C keep their colors.
+
+**How it was checked** (one short pass, about 20 seconds of headless Chrome):
+- Every style by key B, saved each time; solid in Snap, Wood and Pixel; Composite with Mixed (Box B stays gold); Worn in light. Screenshots of each; no shader or console errors.
+- km and mi: Solid on, Auto disabled, labels "4 km" and "4 mi"; S changes nothing; back to cm returns to Auto.
+- Settings at 1920 × 1080: the seven Cubes pictures fit on one row.

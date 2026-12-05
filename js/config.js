@@ -59,11 +59,19 @@ export const DIFFICULTY = {
 };
 
 // Units: one cube is always one cubic unit of the chosen kind
+// Metric, then customary, small to large. A cube a kilometer or a mile on each
+// side is no block to hold, so those units draw the box as a solid only
+// (solidOnly: Auto is off while they're chosen).
 export const UNITS = {
   units: { menu: 'cubic units', side: ['unit', 'units'], volume: ['cubic unit', 'cubic units'] },
+  mm: { menu: 'mm³', side: ['mm', 'mm'], volume: ['mm³', 'mm³'] },
   cm: { menu: 'cm³', side: ['cm', 'cm'], volume: ['cm³', 'cm³'] },
+  m: { menu: 'm³', side: ['m', 'm'], volume: ['m³', 'm³'] },
+  km: { menu: 'km³', side: ['km', 'km'], volume: ['km³', 'km³'], solidOnly: true },
   in: { menu: 'in³', side: ['in', 'in'], volume: ['in³', 'in³'] },
   ft: { menu: 'ft³', side: ['ft', 'ft'], volume: ['ft³', 'ft³'] },
+  yd: { menu: 'yd³', side: ['yd', 'yd'], volume: ['yd³', 'yd³'] },
+  mi: { menu: 'mi³', side: ['mi', 'mi'], volume: ['mi³', 'mi³'], solidOnly: true },
 };
 
 // Solid grid: a line every 1, 5 or 10 units, whichever keeps lines at least this far apart on screen

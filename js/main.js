@@ -7,7 +7,8 @@ import {
 } from './config.js';
 import { renderSides, initSegmented, isTyping, fitWidth, FIT_LINES, h } from './ui.js';
 import { createStage } from './scene.js';
-import { cssColors, swatch, backgroundCss, setOwnColors, ownLayers } from './shading.js';
+import { cssColors, swatch, backgroundCss, setOwnColors, ownLayers, BLOCK_STYLES } from './shading.js';
+import { blockTile, BLOCK_NAMES } from './block-tiles.js';
 import { LAYER_COUNT, isHex } from './color.js';
 import { createBuildMode } from './modes/build.js';
 import { createPredictMode, createTimer } from './modes/predict.js';
@@ -24,11 +25,11 @@ const WORST = params.has('worst');
 const noPicks = () => new Array(LAYER_COUNT).fill(null);
 const SAVED_DEFAULTS = {
   units: 'units', speed: 'normal', draw: 'auto', muted: false, mode: 'build', composite: false,
-  theme: 'dark', palette: 'ocean', background: 'glow', showTimer: true, labels: 'on', labelLines: 'medium', layerColors: noPicks(),
+  theme: 'dark', palette: 'ocean', background: 'glow', blocks: 'smooth', showTimer: true, labels: 'on', labelLines: 'medium', layerColors: noPicks(),
   layerAxis: 2, // Separate layers: which side counts the layers (2 height, the base)
 };
 // What Reset settings puts back (the mode and your own colors stay)
-const LOOK_AND_CLASS = ['units', 'speed', 'draw', 'muted', 'theme', 'palette', 'background', 'showTimer', 'labels', 'labelLines'];
+const LOOK_AND_CLASS = ['units', 'speed', 'draw', 'muted', 'theme', 'palette', 'background', 'blocks', 'showTimer', 'labels', 'labelLines'];
 
 function loadSettings() {
   try {
@@ -42,6 +43,7 @@ function loadSettings() {
     settings.palette = PALETTE_ALIASES[settings.palette] ?? settings.palette;
     if (!PALETTES[settings.palette]) settings.palette = 'ocean';
     if (!BACKGROUNDS[settings.background]) settings.background = 'glow';
+    if (!BLOCK_STYLES.includes(settings.blocks)) settings.blocks = 'smooth';
     const picks = Array.isArray(settings.layerColors) ? settings.layerColors : [];
     settings.layerColors = Array.from({ length: LAYER_COUNT }, (_, i) => (isHex(picks[i]) ? picks[i] : null));
     settings.showTimer = settings.showTimer !== false;
@@ -170,6 +172,21 @@ const bgItems = BACKGROUND_NAMES.map((name) => {
 });
 document.getElementById('bg-choices').append(...bgItems);
 
+// Cubes: smooth, snap cubes (one color, mixed or worn), pixel, wood or patterns
+const blockItems = BLOCK_STYLES.map((name) => {
+  const item = choice(name, BLOCK_NAMES[name], 'block-tile', 'radio');
+  item.querySelector('.block-tile').innerHTML = blockTile(name);
+  item.addEventListener('click', () => setBlocks(name));
+  return item;
+});
+document.getElementById('block-choices').append(...blockItems);
+function setBlocks(next) {
+  settings.blocks = next;
+  saveSettings();
+  for (const item of blockItems) item.setAttribute('aria-checked', String(item.dataset.value === next));
+  stage.setBlocks(next);
+}
+
 function setPalette(next, { live = false } = {}) {
   const same = next === settings.palette;
   settings.palette = next;
@@ -282,10 +299,19 @@ const speedSeg = initSegmented(document.querySelector('[data-seg="speed"]'), set
 });
 const drawSeg = initSegmented(document.querySelector('[data-seg="draw"]'), settings.draw, (value) => setDraw(value));
 function setDraw(value) {
-  if (drawSeg.value !== value) drawSeg.set(value);
+  if (UNITS[settings.units].solidOnly) return; // km and mi: Solid only, and the choice for other units stays
   settings.draw = value;
   saveSettings();
-  stage.setForceSolid(value === 'solid');
+  showDraw();
+}
+// What Auto or Solid shows: the teacher's choice, or Solid while the units
+// are kilometers or miles (the choice comes back with smaller units)
+function showDraw() {
+  const only = Boolean(UNITS[settings.units].solidOnly);
+  drawSeg.setDisabled('auto', only);
+  const shown = only ? 'solid' : settings.draw;
+  if (drawSeg.value !== shown) drawSeg.set(shown);
+  stage.setForceSolid(shown === 'solid');
   modes?.build.onDraw?.();
 }
 
@@ -310,6 +336,7 @@ units.addEventListener('change', () => {
   saveSettings();
   stage.setUnits(UNITS[settings.units]);
   for (const mode of Object.values(modes)) mode.setUnits();
+  showDraw();
   units.blur(); // so the shortcuts work again right away
 });
 
@@ -348,9 +375,14 @@ const stage = createStage({
   theme: settings.theme,
   palette: settings.palette,
   background: settings.background,
+  blocks: settings.blocks,
 });
 stage.setUnits(UNITS[settings.units]);
-stage.setForceSolid(settings.draw === 'solid');
+// As showDraw does, before the modes exist
+const solidOnlyNow = Boolean(UNITS[settings.units].solidOnly);
+drawSeg.setDisabled('auto', solidOnlyNow);
+if (solidOnlyNow) drawSeg.set('solid', false);
+stage.setForceSolid(solidOnlyNow || settings.draw === 'solid');
 // For checks from the browser console: add ?debug to the address
 if (new URLSearchParams(location.search).has('debug')) window.stage = stage;
 setPalette(settings.palette);
@@ -525,6 +557,7 @@ const lineSeg = initSegmented(settingsEl.querySelector('[data-seg="label-lines"]
   showClassSettings();
 });
 for (const item of bgItems) item.setAttribute('aria-checked', String(item.dataset.value === settings.background));
+for (const item of blockItems) item.setAttribute('aria-checked', String(item.dataset.value === settings.blocks));
 
 // Back to how the app first opens (your own colors stay, for next time)
 document.getElementById('settings-reset').addEventListener('click', () => {
@@ -539,6 +572,7 @@ document.getElementById('settings-reset').addEventListener('click', () => {
   lineSeg.set(settings.labelLines);
   showClassSettings();
   for (const item of bgItems) item.setAttribute('aria-checked', String(item.dataset.value === settings.background));
+  setBlocks(settings.blocks);
   smoothly(() => {
     paintPage();
     showTheme();
@@ -602,6 +636,10 @@ document.addEventListener('keydown', (event) => {
     // The next box color (Shift+C goes back)
     const i = PALETTE_NAMES.indexOf(settings.palette);
     setPalette(PALETTE_NAMES[(i + (event.shiftKey ? -1 : 1) + PALETTE_NAMES.length) % PALETTE_NAMES.length]);
+  } else if (key === 'b') {
+    // The next cube style (Shift+B goes back)
+    const i = BLOCK_STYLES.indexOf(settings.blocks);
+    setBlocks(BLOCK_STYLES[(i + (event.shiftKey ? -1 : 1) + BLOCK_STYLES.length) % BLOCK_STYLES.length]);
   } else if (key === '0') {
     stage.setView('start');
   } else if (key === 'ArrowLeft' || key === 'ArrowRight') {

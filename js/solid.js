@@ -16,7 +16,7 @@
 
 import * as THREE from 'three';
 import { GRID_MIN_PX, GRID_OPACITY, LAYERS_MAX } from './config.js';
-import { FACE_GLSL, STOPS, EDGE, SIDE_LO } from './shading.js';
+import { FACE_GLSL, BLOCK_GLSL, STOPS, EDGE, SIDE_LO } from './shading.js';
 
 const vertexShader = /* glsl */ `
   attribute float aLayer;   // which slab, when drawn as layers
@@ -87,6 +87,8 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uHoleHi[2];
   uniform float uWall;      // 1: this draws a notch's walls
   uniform vec3 uHostSize;   // the box the walls are inside
+  uniform vec3 uOffset;
+  uniform vec3 uBandDir;
   varying vec3 vCoord;
   varying vec3 vLo;
   varying vec3 vHi;
@@ -95,6 +97,7 @@ const fragmentShader = /* glsl */ `
   varying float vBand;
   varying float vBandOld;
   ${FACE_GLSL}
+  ${BLOCK_GLSL}
 
   // How strongly grid lines along one axis cover this pixel. fw is how much
   // the coordinate changes per pixel, measured across the lines.
@@ -138,9 +141,28 @@ const fragmentShader = /* glsl */ `
       own = faceColor(uColors, vNormal, heightT(vBand, uBandTop.x, uBands));
       if (uBandMix < 0.999) own = mix(faceColor(uColors, vNormal, heightT(vBandOld, uBandTop.y, uBands)), own, uBandMix);
     }
+    // Block styles, one unit cell at a time: the cell behind this point of
+    // the face (in front of it, for a notch's walls), the point inside it,
+    // and the face's own 0 to 1 coordinate, turned to match a cube's faces
+    vec3 cell = floor(vCoord - (uWall > 0.5 ? -1.0 : 1.0) * vNormal * 0.5);
+    vec3 p = vCoord - cell - 0.5;
+    vec2 uv;
+    if (n.y > 0.5) uv = vec2(p.x, vNormal.y > 0.0 ? -p.z : p.z);
+    else if (n.z > 0.5) uv = vec2(vNormal.z > 0.0 ? p.x : -p.x, p.y);
+    else uv = vec2(vNormal.x > 0.0 ? -p.z : p.z, p.y);
+    uv += 0.5;
+    float px = 1.0 / max(max(across.x, across.y), 1e-4);
+    float layer = dot(cell, uBandDir) + floor(dot(uOffset, uBandDir) + 0.5);
+    own = blockBase(own, vNormal, cell);
+
     vec3 col = mix(own, faceColor(uAccent, vNormal, heightT(vY, uTop, 0.0)), uAccentMix);
     vec3 edge = mix(uColors[${EDGE}], uAccent[${EDGE}], uAccentMix);
     vec3 sideLo = mix(uColors[${SIDE_LO}], uAccent[${SIDE_LO}], uAccentMix);
+    if (uGhostPass < 0.5 && uBlock > 0.5 && uBlock < 5.5) {
+      edge = blockEdge(edge, col);
+      sideLo = edge;
+    }
+    col = blockDetail(col, vNormal, uv, p, cell, layer, px);
     float grid = max(gridAxis(c.x, across.x), gridAxis(c.y, across.y));
     // Dark theme edges are light, so on a pale face (the lit top) the grid
     // switches to the darker side color to stay visible.
@@ -198,6 +220,8 @@ export class SolidBox {
         uHoleHi: { value: [new THREE.Vector3(), new THREE.Vector3()] },
         uWall: { value: wall ? 1 : 0 },
         uHostSize: { value: new THREE.Vector3(1, 1, 1) },
+        uBlock: { value: 0 },
+        uNatural: { value: 1 },
       },
       blending: THREE.NoBlending,
       side: wall ? THREE.BackSide : THREE.FrontSide,

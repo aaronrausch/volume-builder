@@ -16,7 +16,7 @@
 import * as THREE from 'three';
 import { CUBE_LIMIT, CUBE_GAP, DURATION } from './config.js';
 import { ease, reducedMotion, playback } from './anim.js';
-import { FACE_GLSL, STOPS, EDGE } from './shading.js';
+import { FACE_GLSL, BLOCK_GLSL, STOPS, EDGE } from './shading.js';
 
 const vertexShader = /* glsl */ `
   attribute vec3 aCell;     // x = along the length, y = layer, z = along the width
@@ -42,6 +42,9 @@ const vertexShader = /* glsl */ `
   varying float vP;
   varying float vAccent;
   varying float vHid;
+  varying vec3 vCell;       // which cube, counted from the box's corner (block styles)
+  varying vec3 vLocal;      // the point inside the cube, -0.5 to 0.5
+  varying float vLayer;     // which layer, the way the layer colors run
 
   void main() {
     bool ghosting = uGhost > 0.001;
@@ -65,6 +68,9 @@ const vertexShader = /* glsl */ `
     vP = aP;
     vAccent = max(aAccent, aHidden > 0.001 ? uGhost : 0.0);
     vHid = aHidden;
+    vCell = aCell;
+    vLocal = position;
+    vLayer = dot(aCell, uBandDir) + floor(dot(uOffset, uBandDir) + 0.5);
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   }
 `;
@@ -90,17 +96,27 @@ const fragmentShader = /* glsl */ `
   varying float vP;
   varying float vAccent;
   varying float vHid;
+  varying vec3 vCell;
+  varying vec3 vLocal;
+  varying float vLayer;
   ${FACE_GLSL}
+  ${BLOCK_GLSL}
 
   void main() {
+    vec3 cell = floor(vCell + 0.5);
+    vec2 fu = fwidth(vUv);
+    float px = 1.0 / max(max(fu.x, fu.y), 1e-4); // screen pixels across one cube
     // With bands, every face of a cube (its bottom too) takes its layer's color
     vec3 own = faceColor(uColors, vNormal, heightT(vY, uTop, uBands));
     if (uBands > 0.5) {
       own = faceColor(uColors, vNormal, heightT(vMid, uBandTop.x, uBands));
       if (uBandMix < 0.999) own = mix(faceColor(uColors, vNormal, heightT(vMidOld, uBandTop.y, uBands)), own, uBandMix);
     }
+    own = blockBase(own, vNormal, cell);
     vec3 face = mix(own, faceColor(uAccent, vNormal, heightT(vY, uTop, 0.0)), vAccent);
     vec3 edge = mix(uColors[${EDGE}], uAccent[${EDGE}], vAccent);
+    if (uPass < 1.5) edge = blockEdge(edge, face); // ghosts keep their light edges
+    face = blockDetail(face, vNormal, vUv, vLocal, cell, floor(vLayer + 0.5), px);
     float e = borderLine(min(vUv, 1.0 - vUv), fwidth(vUv), uEdgePx);
     vec3 col = mix(face, edge, e * uEdgeAlpha);
     col = mix(uBg, col, 0.35 + 0.65 * vP); // a cube brightens as it grows in
@@ -227,6 +243,8 @@ export class CubeBox {
         uEdgePx: { value: 1 },
         uEdgeAlpha: { value: 0.8 },
         uAlpha: { value: 1 },
+        uBlock: { value: 0 },
+        uNatural: { value: 1 },
       },
     });
     this.mesh = new THREE.Mesh(geometry, this.material);

@@ -18,7 +18,7 @@ Build everything in this spec. If something here is impossible or two parts conf
 | Side controls | Big + and − buttons, plus a number field you can type in |
 | Equations | Shown step by step: base layer, then layers, then l × w × h, in the column to the right of the 3D picture |
 | Modes | Build, Predict, Hunt and Missing side, plus a Composite switch that works in Build, Predict and Missing side *(changed 2026-12-05: Composite used to be a mode of its own)* |
-| Units | Switchable: cubic units, cm³, in³ or ft³ |
+| Units | Switchable: cubic units; mm³, cm³ or m³; in³, ft³ or yd³; and km³ or mi³, which show the box only as a solid *(all but cm³, in³ and ft³ added 2026-12-05)* |
 | Extras | Keyboard shortcuts, a prediction timer, sounds with a mute button, animation speed, a Settings window and a Help page *(the last two added 2026-12-05)* |
 | Feel | Sleek, smooth and elegant: dark and glowing, with the 3D picture centered (section 2) |
 | Data | Nothing about students is stored. There are no accounts, no analytics and no network calls while the app runs |
@@ -99,7 +99,7 @@ All colors for both versions live in `js/config.js` (palettes and backgrounds), 
 
 *(Added 2026-12-05.)* The Settings button (two sliders) in the top right opens Settings, a window over the app (Escape or a click outside closes it):
 
-- **Look:** light or dark, the background (section 2.2) and the box colors.
+- **Look:** light or dark, the background (section 2.2), the box colors, and the cubes' style (section 3.2) *(cube styles added 2026-12-05)*.
 - **In class:** show or hide Predict's timer; side labels on the box as Show, Lines only (the dimension lines without their numbers, so the class measures by counting; a "?" still shows) or Hide; label lines Thin, Medium (the default) or Thick; and sounds. *(Lines only and line thickness added 2026-12-05.)*
 - **Your own colors:** a color for each layer (section 2.2).
 - **Reset settings** puts the look and class choices back as they started. The mode and your own colors stay.
@@ -138,6 +138,23 @@ The app chooses how to draw the box:
 - The lines must stay crisp and free of moiré at every zoom and angle. A shader grid with screen-space antialiasing (`fwidth`) is the suggested way.
 
 **Crossing the limit:** when a side goes from 12 to 13 (or back), the switch is a smooth 0.4 s crossfade. The cubes fade out as the solid fades in, in exactly the same place. A small quiet tag, "Solid", sits at the top of the stage while the solid is showing.
+
+**Cube styles.** *(Added 2026-12-05.)* Settings → Cubes picks how every unit cube looks, each shown as a small picture of two cubes. Key B goes to the next style (Shift+B goes back). The style is drawn in the shaders (`BLOCK_GLSL` in `shading.js`), so it costs nothing extra and needs no image files:
+
+| Style | Looks like |
+|---|---|
+| Smooth | The plain colored cubes above (the default) |
+| Snap | Classroom snap cubes in the box colors: a round stud on top, a small hole in each other face, a raised rim round each side |
+| Mixed | Snap cubes in a random mix of ten classroom colors (red, orange, yellow, green, light blue, blue, purple, pink, brown, white), the same mix every time for the same box |
+| Worn | Mixed snap cubes after years in a tub: faded colors, rubbed edges, a few scuffs and fine scratches |
+| Pixel | A blocky pixel-art look of the app's own: eight pixels a side in stepped shades of the box colors, with a beveled ring of pixels round each face. No grass, dirt or other textures from any game |
+| Wood | Maple cubes with growth rings and fine grain, each cube cut a little differently |
+| Patterns | The box colors with a pattern for each layer (dots, stripes, checks, bands, zigzags, rings), so layers can be told apart without color |
+
+- Snap, Mixed, Worn, Pixel and Wood draw cube edges as a darker shade of the face, like real seams; Smooth and Patterns keep the palette's edge color. See-through cubes (Hidden cubes) keep the palette's light edges.
+- The solid draws the same style one unit cell at a time, so the crossfade from cubes to solid keeps each cube's color and grain.
+- Mixed colors and natural wood are for the main box only. Composite's Box B and Box C stay in their own colors (one-color snap cubes, stained wood), so the boxes are still easy to tell apart. The newest layer of a build and the hidden cubes still take the accent color, with the style's detail on top.
+- Fine detail fades out when a cube is small on screen (under about 12 to 30 px across, by detail), so nothing shimmers on a big box or at a steep angle.
 
 **Performance:** in cube mode, the largest box is 12 × 12 × 12 = 1,728 cubes. Use `InstancedMesh` or merged geometry, never 1,728 separate meshes. The solid is a single box with a grid, so it costs almost nothing at any size.
 
@@ -287,16 +304,18 @@ The mode tabs are Build, Predict, Hunt and Missing side. Keys 1 to 4 switch betw
 
 ## 6. Units
 
-A menu offers: cubic units (default), cm³, in³ and ft³.
+A menu offers cubic units (the default), then Metric (mm³, cm³, m³), Customary (in³, ft³, yd³) and Solid only (km³, mi³). *(mm³, m³, yd³, km³ and mi³ added 2026-12-05.)*
 
 | Setting | Side label | Volume label |
 |---|---|---|
 | Cubic units | 4 units | 36 cubic units |
-| cm³ | 4 cm | 36 cm³ |
-| in³ | 4 in | 36 in³ |
-| ft³ | 4 ft | 36 ft³ |
+| mm³, cm³, m³ | 4 mm, 4 cm, 4 m | 36 mm³, 36 cm³, 36 m³ |
+| in³, ft³, yd³ | 4 in, 4 ft, 4 yd | 36 in³, 36 ft³, 36 yd³ |
+| km³, mi³ | 4 km, 4 mi | 36 km³, 36 mi³ |
 
 One cube always equals one cubic unit of the chosen kind. The setting applies to every mode.
+
+**Solid only.** A cubic kilometer or mile isn't something to count out in cubes, so km³ and mi³ always show the box as a solid: Solid is on, Auto is greyed out, and S does nothing. The teacher's own Auto or Solid choice is kept, and comes back on switching to any other unit. (`solidOnly` in `UNITS`, `config.js`.)
 
 ---
 
@@ -314,7 +333,7 @@ One cube always equals one cubic unit of the chosen kind. The setting applies to
 | Shift+X | Lock the hidden cubes while the box turns (Build) *(added 2026-12-05)* |
 | K | Chisel on or off (Build) *(added 2026-12-05)* |
 | Z | Undo the last chisel cut (Build) *(added 2026-12-05)* |
-| S | Switch between Auto and Solid drawing |
+| S | Switch between Auto and Solid drawing (not in km³ or mi³, which are always solid) |
 | ← → | Turn the view 15° |
 | ↑ ↓ | Tilt the view 10° |
 | U | Level: stand the box upright |
@@ -324,6 +343,7 @@ One cube always equals one cubic unit of the chosen kind. The setting applies to
 | R | Random box (Build and Predict), Random shape or New shape (Composite), or New problem (Missing side) |
 | T | Start or stop the timer (Predict) |
 | C | Next box colors (Shift+C goes back) |
+| B | Next cube style: Smooth, Snap, Mixed, Worn, Pixel, Wood, Patterns (Shift+B goes back) *(added 2026-12-05)* |
 | D | Light or dark |
 | M | Mute or unmute |
 | ? | Show or hide a shortcut sheet |
@@ -346,7 +366,7 @@ A Slow, Normal or Fast setting at the bottom of the left column, as described in
 
 ### Remembered settings
 
-Save units, speed, mute, Auto or Solid, light or dark, the background, the box colors and your own colors, whether the timer shows, the side labels (Show, Lines only or Hide) and their line thickness, which way the layers go, the last mode and whether Composite is on, in `localStorage`. Nothing else is stored. *(The background, own colors, timer, labels, line thickness, layer direction and Composite were added 2026-12-05. An old saved "composite" mode opens as Build with Composite on.)*
+Save units, speed, mute, Auto or Solid, light or dark, the background, the box colors and your own colors, the cube style *(added 2026-12-05)*, whether the timer shows, the side labels (Show, Lines only or Hide) and their line thickness, which way the layers go, the last mode and whether Composite is on, in `localStorage`. Nothing else is stored. *(The background, own colors, timer, labels, line thickness, layer direction and Composite were added 2026-12-05. An old saved "composite" mode opens as Build with Composite on.)*
 
 ---
 
@@ -363,7 +383,8 @@ volume-builder/
   js/scene.js           Three.js scene, camera, labels, transitions, Level and Pause
   js/turn.js            drag to turn any way, flick inertia, wheel and pinch zoom
   js/anim.js            the one animation engine: easing, tweens, frame loop, and the playback clock Pause stops
-  js/shading.js         palettes, face colors and crisp edge lines shared by cubes and solid
+  js/shading.js         palettes, face colors, crisp edge lines and cube styles, shared by cubes and solid
+  js/block-tiles.js     the small cube-style pictures in Settings (added 2026-12-05)
   js/color.js           layer gradients in OKLCH, for layer palettes and your own colors (added 2026-12-05)
   js/composite.js       composite shapes: placing, checking, cut-outs, random shapes, what the class can see (added 2026-12-05)
   js/cubes.js           instanced cube rendering and cube build animation, hidden cubes, picking a cube for the chisel
