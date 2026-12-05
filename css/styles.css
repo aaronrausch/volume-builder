@@ -58,7 +58,6 @@
   --bg: #07090F;
   --bg-2: #0E1221;
   --glow-1: rgba(78, 98, 255, 0.17);
-  --glow-2: rgba(255, 79, 163, 0.07);
   --text: #EEF1F8;
   --muted: rgba(238, 241, 248, 0.56);
   --faint: rgba(238, 241, 248, 0.32);
@@ -87,7 +86,6 @@
   --bg: #F7F4EC;
   --bg-2: #F2EEE4;
   --glow-1: rgba(27, 42, 65, 0.04);
-  --glow-2: transparent;
   --text: #1B2A41;
   --muted: rgba(27, 42, 65, 0.62);
   --faint: rgba(27, 42, 65, 0.4);
@@ -154,11 +152,28 @@ p { margin: 0; }
   inset: 0;
   background:
     radial-gradient(ellipse 34% 40% at 50% 48%, var(--glow-1), transparent 72%),
-    radial-gradient(ellipse 26% 10% at 50% 76%, var(--glow-2), transparent 72%),
     linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
 }
 
-.stage-canvas { position: fixed; inset: 0; }
+/* The 3D picture covers the whole window behind the panels, so its glow is never cut off */
+.stage-canvas { position: fixed; inset: 0; pointer-events: none; }
+.stage-canvas > * { position: absolute; inset: 0; }
+.stage-gl { display: block; }
+.stage-glow { overflow: hidden; }
+.glow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--c) 0%, color-mix(in srgb, var(--c) 45%, transparent) 45%, transparent 100%);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.glow.floor { background: radial-gradient(closest-side, var(--c), transparent); }
+.stage-overlay { width: 100%; height: 100%; overflow: visible; }
+.stage-overlay .dim, .stage-overlay .box-tag, .stage-overlay .stage-arrow, .stage-overlay .stage-q { opacity: 0; }
 
 .app {
   position: fixed;
@@ -625,8 +640,23 @@ html:not(.ready) .stage-canvas { opacity: 0; }
   min-height: 0;
 }
 
-.placeholder { position: absolute; inset: 0; }
-.placeholder svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+/* Drag here to turn the box; the wheel or a pinch zooms */
+.stage-drag {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.stage-drag:active { cursor: grabbing; }
+.no-webgl {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  transform: translate(-50%, -50%);
+  color: var(--muted);
+  font-size: var(--fs-line);
+  white-space: nowrap;
+}
 .dim-line { stroke: var(--faint); stroke-width: 1; fill: none; }
 .dim-text { font-size: var(--fs-dim); font-weight: 400; fill: var(--muted); }
 .dim-text .n { fill: var(--text); font-weight: 500; }

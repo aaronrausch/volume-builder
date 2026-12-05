@@ -1,5 +1,8 @@
 // Panel building blocks: side controls and segmented controls.
 
+import { MIN_SIDE, MAX_SIDE } from './config.js';
+import { formatNumber } from './math.js';
+
 const ICONS = {
   minus: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10"/></svg>',
   plus: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10M7 2v10"/></svg>',
@@ -25,7 +28,9 @@ export function h(tag, attrs = {}, ...children) {
 
 // − n +  in one pill, with a hidden "Use 1 to 100" bubble under it.
 // A hidden side shows "?" and locks its buttons until Reveal.
-export function stepper({ name, value, hidden = false }) {
+// The number lives in the field's data-value; a change fires a bubbling
+// "side-change" event. (Holding to repeat and typing come in Phase 3.)
+export function stepper({ name, value, hidden = false, min = MIN_SIDE, max = MAX_SIDE }) {
   const input = h('input', {
     class: `num${hidden ? ' is-hidden' : ''}`,
     id: `num-${nextId++}`,
@@ -39,8 +44,25 @@ export function stepper({ name, value, hidden = false }) {
   });
   const minus = h('button', { class: 'step', 'aria-label': `${name} down`, html: ICONS.minus, disabled: hidden });
   const plus = h('button', { class: 'step', 'aria-label': `${name} up`, html: ICONS.plus, disabled: hidden });
-  const error = h('div', { class: 'field-error', role: 'status' }, 'Use 1 to 100');
-  return h('div', { class: `stepper${hidden ? ' is-locked' : ''}` }, minus, input, plus, error);
+  const error = h('div', { class: 'field-error', role: 'status' }, `Use ${min} to ${formatNumber(max)}`);
+  const root = h('div', { class: `stepper${hidden ? ' is-locked' : ''}` }, minus, input, plus, error);
+  input.dataset.value = String(value);
+  const step = (by) => {
+    const current = Number(input.dataset.value);
+    const next = Math.min(max, Math.max(min, current + by));
+    if (next === current) return;
+    input.dataset.value = String(next);
+    if (!input.readOnly) input.value = String(next);
+    root.dispatchEvent(new CustomEvent('side-change', { bubbles: true, detail: { value: next } }));
+  };
+  minus.addEventListener('click', () => step(-1));
+  plus.addEventListener('click', () => step(1));
+  return root;
+}
+
+// The numbers in a group of steppers, in page order.
+export function readSides(container) {
+  return [...container.querySelectorAll('.num')].map((input) => Number(input.dataset.value));
 }
 
 // Length, Width and Height rows. hidden is a side index, "all", or -1.

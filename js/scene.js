@@ -1,189 +1,682 @@
-// The stage. Phase 2 replaces this flat stand-in with the real Three.js scene
-// (rotation, cubes or solid, build animation). The stand-in shows the look:
-// unit cubes in the textbook view, lighter toward the top, with side labels.
+// The 3D stage: an orthographic camera in the textbook view, drag to turn,
+// wheel or pinch to zoom, eased view moves, auto-fit, the cubes-or-solid
+// crossfade, the soft glow, and the side labels drawn as a crisp overlay.
 //
-// A scene is { boxes, arrow }:
-//   boxes: [{ at: [x, y, z], size: [l, w, h], colors: 'normal' | 'accent' | 'highlight',
-//             labels: [l, w, h] (a number, '?', or null for no line), tag: 'A' | 'B' }]
-//   arrow: { at: [x, y, z], length } — an up arrow with a "?" (Missing side)
-// Points are [x, y, z]: x runs along the length, y up, z along the width.
+// A shape is { id, at: [x, y, z], size: [l, w, h], colors, labels, tag }:
+//   at      the corner nearest the origin; x runs along the length, y up, z along the width
+//   colors  'normal' | 'accent' | 'highlight'
+//   labels  [l, w, h], each a number, '?' or null (no line); or null for no labels
+//   tag     'A' | 'B' for Composite
+// An arrow is { at: [x, y, z], dir: [x, y, z] }: the Missing side "?" arrow.
 
-import { START_VIEW, THEMES, UNITS } from './config.js';
-import { projectPoint, viewDepth, sideLabel, formatNumber } from './math.js';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CUBE_LIMIT, DURATION, START_VIEW, THEMES, MAX_PIXEL_RATIO, UNITS, FIT, ZOOM, GRID_MIN_PX } from './config.js';
+import { sideLabel, formatNumber } from './math.js';
+import { tween, onFrame, reducedMotion, lerp } from './anim.js';
+import { CubeBox } from './cubes.js';
+import { SolidBox } from './solid.js';
+import { colorSet, backgroundColor } from './shading.js';
 
+const DEG = Math.PI / 180;
+const TOP_PHI = 0.002; // "straight down", but keeps the turn when you tilt all the way up
+export const VIEWS = {
+  start: { theta: START_VIEW.turn * DEG, phi: (90 - START_VIEW.tilt) * DEG },
+  top: { theta: 0, phi: TOP_PHI },
+  front: { theta: 0, phi: Math.PI / 2 },
+  side: { theta: Math.PI / 2, phi: Math.PI / 2 },
+};
+const RADIUS = 1000; // camera distance; an orthographic camera only needs it out of the way
 const NS = 'http://www.w3.org/2000/svg';
 
-function el(tag, attrs = {}, ...children) {
+function svg(tag, attrs = {}, ...children) {
   const node = document.createElementNS(NS, tag);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
   node.append(...children);
   return node;
 }
 
-function mixHex(a, b, t) {
-  const rgb = (hex) => {
-    const n = parseInt(hex.slice(1), 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  };
-  const A = rgb(a);
-  const B = rgb(b);
-  return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`;
-}
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
 
-const add = (p, q) => p.map((v, i) => v + q[i]);
+export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' }) {
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  } catch {
+    const note = document.createElement('p');
+    note.className = 'no-webgl';
+    note.textContent = "This computer can't show 3D. Try Chrome or Edge.";
+    stage.append(note);
+    const nothing = () => {};
+    return { ok: false, setShapes: nothing, setForceSolid: nothing, setView: nothing, turn: nothing, tilt: nothing, setUnits: nothing };
+  }
 
-export function drawStandIn(container, { boxes, arrow = null }, { theme = 'dark', units = UNITS.units } = {}) {
-  const { width: W, height: H } = container.getBoundingClientRect();
-  if (!W || !H) return;
+  renderer.setClearColor(0x000000, 0);
+  renderer.autoClear = false;
+  const canvas = renderer.domElement;
+  canvas.className = 'stage-gl';
+  const glowLayer = document.createElement('div');
+  glowLayer.className = 'stage-glow';
+  const overlay = svg('svg', { class: 'stage-overlay', 'aria-hidden': 'true' });
+  host.append(glowLayer, canvas, overlay);
+
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, RADIUS * 3);
+  const controls = new OrbitControls(camera, dragArea);
+  controls.enablePan = false;
+  controls.enableDamping = !reducedMotion();
+  controls.dampingFactor = 0.09;
+  controls.rotateSpeed = 0.9;
+  controls.zoomSpeed = 0.9;
+  controls.minPolarAngle = TOP_PHI;
+  controls.maxPolarAngle = Math.PI / 2; // down to the floor, never under the box
+
+  const sceneCubes = new THREE.Scene();
+  const sceneSolid = new THREE.Scene();
   const palette = THEMES[theme];
-  const u = Math.min(innerWidth / 1920, innerHeight / 1080);
-  const { turn, tilt } = START_VIEW;
-  const flat = (p) => {
-    const [x, y] = projectPoint(p, turn, tilt);
-    return [x, -y];
-  };
+  const bg = backgroundColor(theme);
+  const accent = colorSet(theme, 'accent');
 
-  // Fit every box (and the A/B tags and the arrow) into the middle of the stage
-  const fitPoints = [];
-  for (const { at, size: [l, w, h], tag } of boxes) {
-    for (const x of [0, l]) for (const y of [0, h]) for (const z of [0, w]) fitPoints.push(flat(add(at, [x, y, z])));
-    if (tag) fitPoints.push(flat(add(at, [l / 2, h + 1.35, w / 2])));
+  let units = UNITS.units;
+  let forceSolid = false;
+  let shapes = [];
+  let arrow = null;
+  let style = 'cubes';
+  let solidMix = 0;
+  let mixTween = null;
+  let dirty = true;
+  let overlayBusy = false;
+  let started = false;
+  const items = new Map();
+
+  // The camera, as the turn (theta), the tilt from straight down (phi), zoom
+  // (pixels per unit) and the point it looks at.
+  const view = { theta: VIEWS.start.theta, phi: VIEWS.start.phi, zoom: 1, target: new THREE.Vector3() };
+  let goal = null;        // where the current camera move ends
+  let camTween = null;
+  let fitZoom = 1;
+
+  // ---------- Layout ----------
+
+  let layout = {};
+  function measure() {
+    const W = innerWidth;
+    const H = innerHeight;
+    const r = stage.getBoundingClientRect();
+    const dpr = Math.min(devicePixelRatio || 1, MAX_PIXEL_RATIO);
+    const u = Math.min(W / 1920, H / 1080);
+    layout = { W, H, dpr, u, sw: r.width, sh: r.height, cx: r.left + r.width / 2, cy: r.top + r.height * FIT.centerY };
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(W, H);
+    camera.left = -W / 2;
+    camera.right = W / 2;
+    camera.top = H / 2;
+    camera.bottom = -H / 2;
+    // Put the point the camera looks at in the middle of the stage, at any zoom
+    camera.setViewOffset(W, H, W / 2 - layout.cx, H / 2 - layout.cy, W, H);
+    camera.updateProjectionMatrix();
+    for (const item of items.values()) styleItem(item);
+    dirty = true;
   }
-  if (arrow) fitPoints.push(flat(add(arrow.at, [0, arrow.length, 0])));
-  const xs = fitPoints.map((p) => p[0]);
-  const ys = fitPoints.map((p) => p[1]);
-  const midX = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const midY = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const fitW = Math.max(...xs) - Math.min(...xs);
-  const fitH = Math.max(...ys) - Math.min(...ys);
-  const scale = Math.min((W * 0.6) / fitW, (H * 0.56) / fitH);
-  const cx = W / 2;
-  const cy = H * 0.47;
-  const px = (p) => {
-    const [x, y] = flat(p);
-    return [cx + (x - midX) * scale, cy + (y - midY) * scale];
-  };
-  const points = (list) => list.map((p) => px(p).map((v) => v.toFixed(1)).join(',')).join(' ');
 
-  const svg = el('svg', { 'aria-hidden': 'true' });
-  const defs = el('defs');
-  svg.append(defs);
+  function styleItem(item) {
+    const scale = Math.max(layout.u, 0.6) * layout.dpr;
+    item.cubes.uniforms.uEdgePx.value = (theme === 'dark' ? 0.85 : 1.1) * scale;
+    item.cubes.uniforms.uEdgeAlpha.value = theme === 'dark' ? 0.78 : 1;
+    item.solid.uniforms.uEdgePx.value = (theme === 'dark' ? 1.1 : 1.4) * scale;
+    item.solid.uniforms.uLinePx.value = Math.max(1, layout.dpr * Math.max(layout.u, 0.7));
+    item.solid.uniforms.uMinPx.value = GRID_MIN_PX * layout.dpr;
+  }
 
-  // Soft light behind each box and a glow on the floor under them
-  if (palette.floor) {
-    defs.append(
-      el('radialGradient', { id: 'vb-floor' },
-        el('stop', { offset: '0', 'stop-color': palette.floor }),
-        el('stop', { offset: '1', 'stop-color': palette.floor, 'stop-opacity': '0' })),
-      el('filter', { id: 'vb-soft', x: '-60%', y: '-60%', width: '220%', height: '220%' },
-        el('feGaussianBlur', { stdDeviation: String(46 * u) })),
+  // ---------- Camera ----------
+
+  function readControls() {
+    view.theta = controls.getAzimuthalAngle();
+    view.phi = controls.getPolarAngle();
+    view.zoom = camera.zoom;
+    view.target.copy(controls.target);
+  }
+
+  function applyView() {
+    controls._sphericalDelta?.set(0, 0, 0); // drop any leftover drag momentum
+    const { theta, phi, target } = view;
+    camera.position.set(
+      target.x + RADIUS * Math.sin(phi) * Math.sin(theta),
+      target.y + RADIUS * Math.cos(phi),
+      target.z + RADIUS * Math.sin(phi) * Math.cos(theta),
     );
-    const floorX = boxes.flatMap(({ at, size: [l] }) => [at[0], at[0] + l]);
-    const floorZ = boxes.flatMap(({ at, size: [, w] }) => [at[2], at[2] + w]);
-    const [fx, fy] = px([(Math.min(...floorX) + Math.max(...floorX)) / 2, 0, (Math.min(...floorZ) + Math.max(...floorZ)) / 2]);
-    svg.append(el('ellipse', {
-      cx: fx, cy: fy + 18 * u, rx: fitW * scale * 0.62, ry: fitW * scale * 0.13,
-      fill: 'url(#vb-floor)', opacity: '0.55',
-    }));
-    for (const { at, size: [l, w, h], colors = 'normal' } of boxes) {
-      const outline = [[0, 0, w], [l, 0, w], [l, 0, 0], [l, h, 0], [0, h, 0], [0, h, w]].map((p) => add(at, p));
-      svg.append(el('polygon', { points: points(outline), fill: palette[colors].glow, filter: 'url(#vb-soft)', opacity: '0.5' }));
-    }
+    controls.target.copy(target);
+    camera.zoom = view.zoom;
+    camera.updateProjectionMatrix();
+    controls.update();
+    dirty = true;
   }
 
-  // Unit cubes from every box, drawn from the back to the front.
-  // Colors run from the bottom layer of the whole scene to its top layer.
-  const top = Math.max(...boxes.map(({ at, size }) => at[1] + size[2]));
-  const gap = 0.035;
-  const cubes = [];
-  for (const { at, size: [l, w, h], colors = 'normal' } of boxes) {
-    for (let i = 0; i < l; i++) for (let j = 0; j < w; j++) for (let k = 0; k < h; k++) {
-      cubes.push({ corner: add(at, [i, k, j]), colors });
-    }
+  function setZoomLimits() {
+    const b = goalBounds();
+    const diag = b ? b.max.distanceTo(b.min) : 1;
+    const room = 2 * Math.min(layout.cx, layout.W - layout.cx, layout.cy, layout.H - layout.cy);
+    const max = Math.max(fitZoom, Math.min(fitZoom * ZOOM.max, room / diag));
+    controls.minZoom = Math.min(fitZoom * ZOOM.min, camera.zoom);
+    controls.maxZoom = Math.max(max, camera.zoom);
   }
-  const depth = ({ corner }) => viewDepth(add(corner, [0.5, 0.5, 0.5]), turn, tilt);
-  cubes.sort((a, b) => depth(a) - depth(b));
 
-  const edgeWidth = ((theme === 'dark' ? 1.1 : 1.5) * Math.max(u, 0.6)).toFixed(2);
-  const cubeLayer = el('g', {
-    'stroke-width': edgeWidth,
-    'stroke-opacity': theme === 'dark' ? '0.72' : '1',
-    'stroke-linejoin': 'round',
+  // Eases the camera to next ({ theta, phi, zoom, target }; any left out stay).
+  function moveCamera(next, animate = true) {
+    if (camTween) camTween.cancel();
+    else readControls();
+    camTween = null;
+    const from = { theta: view.theta, phi: view.phi, zoom: view.zoom, target: view.target.clone() };
+    let theta = next.theta ?? from.theta;
+    // Turn the short way round
+    theta = from.theta + ((((theta - from.theta + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI);
+    goal = { theta, phi: next.phi ?? from.phi, zoom: next.zoom ?? from.zoom, target: (next.target ?? from.target).clone() };
+    const to = goal;
+    controls.minZoom = 0;
+    controls.maxZoom = Infinity;
+    const handle = tween(animate ? DURATION.camera : 0, (t) => {
+      view.theta = lerp(from.theta, to.theta, t);
+      view.phi = lerp(from.phi, to.phi, t);
+      view.zoom = from.zoom * (to.zoom / from.zoom) ** t;
+      view.target.lerpVectors(from.target, to.target, t);
+      applyView();
+    }, {
+      onDone: () => {
+        if (camTween && camTween !== handle) return;
+        camTween = null;
+        goal = null;
+        setZoomLimits();
+      },
+    });
+    camTween = handle.done ? null : handle;
+  }
+
+  controls.addEventListener('start', () => {
+    // The teacher takes over: stop any eased move where it is
+    if (camTween) {
+      camTween.cancel();
+      camTween = null;
+      goal = null;
+    }
+    setZoomLimits();
   });
-  for (const { corner: [x, y, z], colors } of cubes) {
-    const set = palette[colors];
-    const x0 = x + gap; const x1 = x + 1 - gap;
-    const y0 = y + gap; const y1 = y + 1 - gap;
-    const z0 = z + gap; const z1 = z + 1 - gap;
-    const t = top > 1 ? y / (top - 1) : 1;
-    cubeLayer.append(el('g', { stroke: set.edge },
-      el('polygon', { points: points([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]]), fill: mixHex(...set.top, t) }),
-      el('polygon', { points: points([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]), fill: mixHex(...set.front, t) }),
-      el('polygon', { points: points([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]]), fill: mixHex(...set.side, t) }),
-    ));
-  }
-  svg.append(cubeLayer);
 
-  // Side labels: a thin dimension line with end ticks, and the length.
-  const off = (26 * u) / scale;
-  const dims = el('g');
-  const label = (value, at, anchor) => {
-    const [x, y] = px(at);
-    const attrs = { class: 'dim-text', x: x.toFixed(1), y: y.toFixed(1), 'text-anchor': anchor, 'dominant-baseline': 'middle' };
-    if (value === '?') return el('text', attrs, el('tspan', { class: 'n' }, '?'));
-    const [, ...rest] = sideLabel(value, units).split(' ');
-    return el('text', attrs, el('tspan', { class: 'n' }, formatNumber(value)), ` ${rest.join(' ')}`);
+  // Where the camera is headed, or where it is.
+  function aim() {
+    if (camTween && goal) return goal;
+    readControls();
+    return view;
+  }
+
+  function goalBounds() {
+    const live = [...items.values()].filter((i) => !i.removing);
+    if (!live.length) return null;
+    const min = new THREE.Vector3(Infinity, Infinity, Infinity);
+    const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+    for (const { goal: g } of live) {
+      min.min(new THREE.Vector3(g.at[0], g.at[1], g.at[2]));
+      max.max(new THREE.Vector3(g.at[0] + g.size[0], g.at[1] + g.size[2], g.at[2] + g.size[1]));
+    }
+    return { min, max };
+  }
+
+  // Pixels per unit that make the shape fill its share of the stage in this view.
+  function zoomToFit(b, theta, phi) {
+    const right = [Math.cos(theta), 0, -Math.sin(theta)];
+    const up = [-Math.cos(phi) * Math.sin(theta), Math.sin(phi), -Math.cos(phi) * Math.cos(theta)];
+    const xs = [];
+    const ys = [];
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+      xs.push(x * right[0] + y * right[1] + z * right[2]);
+      ys.push(x * up[0] + y * up[1] + z * up[2]);
+    }
+    const width = Math.max(1e-6, Math.max(...xs) - Math.min(...xs));
+    const height = Math.max(1e-6, Math.max(...ys) - Math.min(...ys));
+    return Math.min((FIT.width * layout.sw) / width, (FIT.height * layout.sh) / height);
+  }
+
+  function refit(animate, orientation = aim()) {
+    const b = goalBounds();
+    if (!b) return;
+    const { theta, phi } = orientation;
+    fitZoom = zoomToFit(b, theta, phi);
+    const target = b.min.clone().add(b.max).multiplyScalar(0.5);
+    moveCamera({ theta, phi, zoom: fitZoom, target }, animate);
+  }
+
+  function setView(name) {
+    const v = VIEWS[name];
+    if (v) refit(true, v);
+  }
+
+  function turn(degrees) {
+    const from = aim();
+    moveCamera({ theta: from.theta + degrees * DEG, phi: from.phi, zoom: from.zoom, target: from.target });
+  }
+
+  function tilt(degrees) {
+    const from = aim();
+    const phi = Math.min(Math.PI / 2, Math.max(TOP_PHI, from.phi - degrees * DEG));
+    moveCamera({ theta: from.theta, phi, zoom: from.zoom, target: from.target });
+  }
+
+  // ---------- Shapes ----------
+
+  function makeItem(id) {
+    const cubes = new CubeBox({ colors: colorSet(theme, 'normal'), accent, bg });
+    const solid = new SolidBox({ colors: colorSet(theme, 'normal') });
+    sceneCubes.add(cubes.mesh);
+    sceneSolid.add(solid.mesh);
+
+    const glow = document.createElement('div');
+    glow.className = 'glow';
+    const floor = document.createElement('div');
+    floor.className = 'glow floor';
+    if (palette.floor) {
+      floor.style.setProperty('--c', palette.floor);
+      glowLayer.append(floor, glow);
+    }
+
+    const group = svg('g', { class: 'item' });
+    const dims = [0, 1, 2].map(() => {
+      const line = svg('polyline', { class: 'dim-line' });
+      const t1 = svg('polyline', { class: 'dim-line' });
+      const t2 = svg('polyline', { class: 'dim-line' });
+      const num = svg('tspan', { class: 'n' });
+      const unit = svg('tspan');
+      const text = svg('text', { class: 'dim-text', 'dominant-baseline': 'middle' }, num, unit);
+      const g = svg('g', { class: 'dim' }, line, t1, t2, text);
+      group.append(g);
+      return { g, line, t1, t2, text, num, unit };
+    });
+    const tagRect = svg('rect');
+    const tagText = svg('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+    const tag = svg('g', { class: 'box-tag' }, tagRect, tagText);
+    group.append(tag);
+    overlay.prepend(group);
+
+    const item = {
+      id, cubes, solid, glow, floor, group, dims, tag, tagRect, tagText,
+      colors: null, labels: null, tagName: null,
+      goal: { at: [0, 0, 0], size: [0, 0, 0] },
+      shown: { at: [0, 0, 0], size: [0, 0, 0] },
+      fade: 0, fadeTween: null, shownTween: null, removing: false,
+      // Which edges carry the labels (−1 or 1 for each choice), eased as the view turns
+      sel: { len: 1, wid: 1, hx: -1, hz: 1 },
+    };
+    styleItem(item);
+    return item;
+  }
+
+  function setColors(item, name) {
+    if (item.colors === name) return;
+    item.colors = name;
+    const set = colorSet(theme, name);
+    item.cubes.uniforms.uColors.value = set;
+    item.solid.uniforms.uColors.value = set;
+    const glowColor = palette[name]?.glow;
+    if (glowColor) item.glow.style.setProperty('--c', glowColor);
+  }
+
+  function setFade(item, to, animate, onDone) {
+    item.fadeTween?.cancel();
+    const from = item.fade;
+    item.fadeTween = tween(animate ? DURATION.small3d : 0, (t) => {
+      item.fade = lerp(from, to, t);
+      dirty = true;
+    }, { onDone });
+  }
+
+  function labelText(item) {
+    item.dims.forEach((d, i) => {
+      const value = item.labels?.[i];
+      if (value == null) return;
+      if (value === '?') {
+        d.num.textContent = '?';
+        d.unit.textContent = '';
+      } else {
+        const [, ...rest] = sideLabel(value, units).split(' ');
+        d.num.textContent = formatNumber(value);
+        d.unit.textContent = ` ${rest.join(' ')}`;
+      }
+    });
+    item.tagText.textContent = item.tagName ?? '';
+    item.tag.classList.toggle('b', item.tagName === 'B');
+  }
+
+  function removeItem(item, animate) {
+    if (item.removing) return;
+    item.removing = true;
+    item.cubes.setSize([0, 0, 0], animate && solidMix < 1);
+    setFade(item, 0, animate, () => {
+      if (!item.removing) return;
+      items.delete(item.id);
+      sceneCubes.remove(item.cubes.mesh);
+      sceneSolid.remove(item.solid.mesh);
+      item.cubes.dispose();
+      item.solid.dispose();
+      item.glow.remove();
+      item.floor.remove();
+      item.group.remove();
+      dirty = true;
+    });
+  }
+
+  function setShapes(list, options = {}) {
+    if (!list.length && !started) return;
+    const animate = (options.animate ?? true) && started;
+    shapes = list;
+    arrow = options.arrow ?? null;
+    const nextStyle = forceSolid || list.some((s) => s.size.some((v) => v > CUBE_LIMIT)) ? 'solid' : 'cubes';
+    const ids = new Set(list.map((s) => s.id ?? 'main'));
+    for (const item of items.values()) if (!ids.has(item.id)) removeItem(item, animate);
+
+    for (const shape of list) {
+      const id = shape.id ?? 'main';
+      let item = items.get(id);
+      const isNew = !item || item.removing;
+      if (!item) {
+        item = makeItem(id);
+        items.set(id, item);
+        item.shown = { at: [...shape.at], size: [...shape.size] };
+      }
+      item.removing = false;
+      setColors(item, shape.colors ?? 'normal');
+      item.labels = shape.labels ?? null;
+      item.tagName = shape.tag ?? null;
+      labelText(item);
+
+      // Size and place: the solid, labels and glow ease to the new box
+      const moved = !same(item.goal.at, shape.at);
+      if (moved || !same(item.goal.size, shape.size)) {
+        item.goal = { at: [...shape.at], size: [...shape.size] };
+        item.shownTween?.cancel();
+        const from = { at: [...item.shown.at], size: [...item.shown.size] };
+        const to = item.goal;
+        item.shownTween = tween(animate ? (moved ? DURATION.camera : DURATION.small3d) : 0, (t) => {
+          for (let i = 0; i < 3; i++) {
+            item.shown.at[i] = lerp(from.at[i], to.at[i], t);
+            item.shown.size[i] = lerp(from.size[i], to.size[i], t);
+          }
+          dirty = true;
+        });
+      }
+      // Cubes only exist up to the cube limit. While hidden they jump; while showing they scale.
+      if (shape.size.every((v) => v <= CUBE_LIMIT)) item.cubes.setSize(shape.size, animate && solidMix < 1);
+      if (isNew) setFade(item, 1, animate);
+    }
+
+    if (nextStyle !== style) {
+      style = nextStyle;
+      solidTag?.classList.toggle('is-on', style === 'solid');
+      mixTween?.cancel();
+      const from = solidMix;
+      const to = style === 'solid' ? 1 : 0;
+      mixTween = tween(animate ? DURATION.crossfade : 0, (t) => {
+        solidMix = lerp(from, to, t);
+        dirty = true;
+      });
+    }
+
+    if (!started) {
+      started = true;
+      refit(false, VIEWS.start);
+    } else {
+      refit(animate);
+    }
+    dirty = true;
+  }
+
+  function setForceSolid(on) {
+    if (forceSolid === on) return;
+    forceSolid = on;
+    if (shapes.length) setShapes(shapes, { arrow });
+  }
+
+  function setUnits(next) {
+    units = next;
+    for (const item of items.values()) labelText(item);
+    dirty = true;
+  }
+
+  // ---------- Drawing ----------
+
+  function draw() {
+    const live = [...items.values()];
+    const top = Math.max(1, ...live.map((i) => i.shown.at[1] + i.shown.size[2]));
+    for (const item of live) {
+      const { at, size } = item.shown;
+      item.cubes.uniforms.uOffset.value.set(at[0], at[1], at[2]);
+      item.cubes.uniforms.uTop.value = top;
+      item.solid.uniforms.uOffset.value.set(at[0], at[1], at[2]);
+      item.solid.uniforms.uSize.value.set(Math.max(size[0], 1e-3), Math.max(size[2], 1e-3), Math.max(size[1], 1e-3));
+      item.solid.uniforms.uTop.value = top;
+    }
+
+    renderer.setRenderTarget(null);
+    renderer.clear(true, true, true);
+    const m = solidMix;
+    if (m > 0.001) {
+      for (const item of live) item.solid.uniforms.uAlpha.value = m * item.fade;
+      renderer.render(sceneSolid, camera);
+    }
+    if (m < 0.999) {
+      if (m > 0.001) {
+        // Crossfade: each layer adds its own share, so the box stays solid throughout
+        renderer.clearDepth();
+        for (const item of live) item.cubes.setPass('depth');
+        renderer.render(sceneCubes, camera);
+        for (const item of live) item.cubes.setPass('add', 1 - m);
+        renderer.render(sceneCubes, camera);
+      } else {
+        for (const item of live) item.cubes.setPass('normal');
+        renderer.render(sceneCubes, camera);
+      }
+    }
+  }
+
+  // ---------- Overlay: glow, side labels, A/B tags, the "?" arrow ----------
+
+  const p3 = new THREE.Vector3();
+  function toScreen(x, y, z) {
+    p3.set(x, y, z).project(camera);
+    return [((p3.x + 1) / 2) * layout.W, ((1 - p3.y) / 2) * layout.H];
+  }
+
+  function corners(at, size) {
+    const out = [];
+    for (const x of [0, size[0]]) for (const y of [0, size[2]]) for (const z of [0, size[1]]) {
+      out.push(toScreen(at[0] + x, at[1] + y, at[2] + z));
+    }
+    return out;
+  }
+
+  const fmt = (p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+
+  let lastOverlay = 0;
+  function drawOverlay(now) {
+    camera.updateMatrixWorld();
+    const dt = lastOverlay ? Math.min(100, now - lastOverlay) : 16;
+    lastOverlay = now;
+    const glide = reducedMotion() ? 1 : 1 - Math.exp(-dt / 70);
+    const { u } = layout;
+    const theta = controls.getAzimuthalAngle();
+    const phi = controls.getPolarAngle();
+    const toward = [Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta)];
+    let busy = false;
+
+    for (const item of items.values()) {
+      const { at, size } = item.shown;
+      const pts = corners(at, size);
+      const xs = pts.map((p) => p[0]);
+      const ys = pts.map((p) => p[1]);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      const center = toScreen(at[0] + size[0] / 2, at[1] + size[2] / 2, at[2] + size[1] / 2);
+
+      // Glow behind the box and on the floor under it
+      if (palette.floor) {
+        // A thin rod seen on a diagonal fills little of its bounding box, so
+        // its glow shrinks to match the area the shape really covers.
+        const [l, w, h] = size;
+        const area = (l * w * Math.abs(toward[1]) + l * h * Math.abs(toward[2]) + w * h * Math.abs(toward[0])) * camera.zoom ** 2;
+        const boxArea = Math.max(1, (maxX - minX) * (maxY - minY));
+        const fill = Math.min(1, Math.max(0.2, Math.sqrt(area / boxArea / 0.7)));
+        const gw = (maxX - minX) * 1.55 * fill;
+        const gh = (maxY - minY) * 1.45 * fill;
+        item.glow.style.transform = `translate(${center[0] - 50}px, ${center[1] - 50}px) scale(${gw / 100}, ${gh / 100})`;
+        item.glow.style.opacity = String(0.42 * item.fade);
+        const base = toScreen(at[0] + size[0] / 2, at[1], at[2] + size[1] / 2);
+        const fw = (maxX - minX) * 1.3 * fill;
+        const fh = fw * 0.26;
+        item.floor.style.transform = `translate(${base[0] - 50}px, ${base[1] + 18 * u - 50}px) scale(${fw / 100}, ${fh / 100})`;
+        item.floor.style.opacity = String(0.5 * item.fade);
+      }
+
+      // Side labels on the edges nearest the viewer
+      const sel = item.sel;
+      const want = {
+        len: Math.abs(toward[2]) > 1e-3 ? Math.sign(toward[2]) : sel.len,
+        wid: Math.abs(toward[0]) > 1e-3 ? Math.sign(toward[0]) : sel.wid,
+        hx: Math.abs(Math.cos(theta)) > 1e-3 ? -Math.sign(Math.cos(theta)) : sel.hx,
+        hz: Math.abs(Math.sin(theta)) > 1e-3 ? Math.sign(Math.sin(theta)) : sel.hz,
+      };
+      for (const key of Object.keys(sel)) {
+        sel[key] += (want[key] - sel[key]) * glide;
+        if (Math.abs(want[key] - sel[key]) > 0.002) busy = true;
+        else sel[key] = want[key];
+      }
+      const side = (s, lo, len) => lo + ((s + 1) / 2) * len;
+      const [x0, y0, z0] = at;
+      const [l, w, h] = size;
+      const edges = [
+        [[x0, y0, side(sel.len, z0, w)], [x0 + l, y0, side(sel.len, z0, w)]],
+        [[side(sel.wid, x0, l), y0, z0], [side(sel.wid, x0, l), y0, z0 + w]],
+        [[side(sel.hx, x0, l), y0, side(sel.hz, z0, w)], [side(sel.hx, x0, l), y0 + h, side(sel.hz, z0, w)]],
+      ];
+      const off = 26 * u;
+      item.dims.forEach((d, i) => {
+        const value = item.labels?.[i];
+        if (value == null) {
+          d.g.style.opacity = '0';
+          return;
+        }
+        const a = toScreen(...edges[i][0]);
+        const b = toScreen(...edges[i][1]);
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        let n = len > 1e-3 ? [-(b[1] - a[1]) / len, (b[0] - a[0]) / len] : [0, 1];
+        const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (n[0] * (mid[0] - center[0]) + n[1] * (mid[1] - center[1]) < 0) n = [-n[0], -n[1]];
+        const A = [a[0] + n[0] * off, a[1] + n[1] * off];
+        const B = [b[0] + n[0] * off, b[1] + n[1] * off];
+        const tick = 8 * u;
+        d.line.setAttribute('points', `${fmt(A)} ${fmt(B)}`);
+        d.t1.setAttribute('points', `${fmt([A[0] - n[0] * tick, A[1] - n[1] * tick])} ${fmt([A[0] + n[0] * tick, A[1] + n[1] * tick])}`);
+        d.t2.setAttribute('points', `${fmt([B[0] - n[0] * tick, B[1] - n[1] * tick])} ${fmt([B[0] + n[0] * tick, B[1] + n[1] * tick])}`);
+        const anchor = n[0] > 0.42 ? 'start' : n[0] < -0.42 ? 'end' : 'middle';
+        const gap = anchor === 'middle' ? 28 * u : 14 * u;
+        d.text.setAttribute('x', (mid[0] + n[0] * (off + gap)).toFixed(1));
+        d.text.setAttribute('y', (mid[1] + n[1] * (off + gap)).toFixed(1));
+        d.text.setAttribute('text-anchor', anchor);
+        d.g.style.opacity = String(clamp01((len - 18 * u) / (30 * u)) * item.fade);
+      });
+
+      // Composite: a large A or B above the box
+      if (item.tagName) {
+        const s = 40 * u;
+        const cx = center[0];
+        const cy = minY - 34 * u;
+        item.tagRect.setAttribute('x', (cx - s / 2).toFixed(1));
+        item.tagRect.setAttribute('y', (cy - s / 2).toFixed(1));
+        item.tagRect.setAttribute('width', s.toFixed(1));
+        item.tagRect.setAttribute('height', s.toFixed(1));
+        item.tagRect.setAttribute('rx', (10 * u).toFixed(1));
+        item.tagText.setAttribute('x', cx.toFixed(1));
+        item.tagText.setAttribute('y', cy.toFixed(1));
+        item.tag.style.opacity = String(item.fade);
+      } else {
+        item.tag.style.opacity = '0';
+      }
+    }
+
+    drawArrow();
+    return busy;
+  }
+
+  // Missing side: an arrow with a "?" along the missing direction, always the
+  // same length on screen, so nobody can measure the answer.
+  const arrowShaft = svg('polyline');
+  const arrowTip = svg('polyline');
+  const arrowGroup = svg('g', { class: 'stage-arrow' }, arrowShaft, arrowTip);
+  const arrowQ = svg('text', { class: 'stage-q', 'dominant-baseline': 'middle', 'text-anchor': 'middle' }, '?');
+  overlay.append(arrowGroup, arrowQ);
+  function drawArrow() {
+    let visible = false;
+    if (arrow && items.size) {
+      const { at, dir } = arrow;
+      const p0 = toScreen(...at);
+      const p1 = toScreen(at[0] + dir[0], at[1] + dir[1], at[2] + dir[2]);
+      const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      if (len > 1e-3) {
+        visible = true;
+        const { u } = layout;
+        const d = [(p1[0] - p0[0]) / len, (p1[1] - p0[1]) / len];
+        const L = 120 * u;
+        const head = 12 * u;
+        const e = [p0[0] + d[0] * L, p0[1] + d[1] * L];
+        const back = [e[0] - d[0] * head, e[1] - d[1] * head];
+        const nrm = [-d[1], d[0]];
+        arrowShaft.setAttribute('points', `${fmt(p0)} ${fmt(e)}`);
+        arrowTip.setAttribute('points', `${fmt([back[0] + nrm[0] * head, back[1] + nrm[1] * head])} ${fmt(e)} ${fmt([back[0] - nrm[0] * head, back[1] - nrm[1] * head])}`);
+        const s = nrm[0] >= 0 ? 1 : -1; // put the "?" to the right of the arrow
+        arrowQ.setAttribute('x', (p0[0] + d[0] * L * 0.55 + nrm[0] * s * 30 * u).toFixed(1));
+        arrowQ.setAttribute('y', (p0[1] + d[1] * L * 0.55 + nrm[1] * s * 30 * u).toFixed(1));
+      }
+    }
+    arrowGroup.style.opacity = visible ? '1' : '0';
+    arrowQ.style.opacity = visible ? '1' : '0';
+  }
+
+  // ---------- Frame loop ----------
+
+  onFrame((now) => {
+    if (!started) return;
+    const moved = controls.update();
+    let busy = false;
+    for (const item of items.values()) busy = item.cubes.update(now) || busy;
+    const changed = dirty || moved || busy;
+    dirty = false;
+    if (changed) draw();
+    if (changed || overlayBusy) overlayBusy = drawOverlay(now);
+  });
+
+  measure();
+  applyView();
+  const onResize = () => {
+    const before = fitZoom;
+    measure();
+    if (!started) return;
+    const b = goalBounds();
+    const o = aim();
+    if (!b) return;
+    fitZoom = zoomToFit(b, o.theta, o.phi);
+    moveCamera({ theta: o.theta, phi: o.phi, zoom: o.zoom * (fitZoom / before), target: o.target }, false);
   };
-  const line = (a, b, tickDir) => {
-    const t = (p, s) => p.map((v, i) => v + tickDir[i] * s);
-    const tick = 0.32 * off;
-    dims.append(
-      el('polyline', { class: 'dim-line', points: points([a, b]) }),
-      el('polyline', { class: 'dim-line', points: points([t(a, -tick), t(a, tick)]) }),
-      el('polyline', { class: 'dim-line', points: points([t(b, -tick), t(b, tick)]) }),
-    );
+  new ResizeObserver(onResize).observe(stage);
+  addEventListener('resize', onResize);
+
+  return {
+    ok: true,
+    setShapes,
+    setForceSolid,
+    setView,
+    turn,
+    tilt,
+    setUnits,
+    get style() { return style; },
+    // For checks from the browser console
+    debug: { renderer, camera, controls, items, view },
   };
-  for (const { at, size: [l, w, h], labels } of boxes) {
-    if (!labels) continue;
-    const [ll, wl, hl] = labels;
-    const p = (q) => add(at, q);
-    if (ll != null) {
-      line(p([0, 0, w + off]), p([l, 0, w + off]), [0, 0, 1]);
-      dims.append(label(ll, p([l / 2, 0, w + off * 2.6]), 'middle'));
-    }
-    if (wl != null) {
-      line(p([l + off, 0, w]), p([l + off, 0, 0]), [1, 0, 0]);
-      dims.append(label(wl, p([l + off * 1.9, 0, w / 2]), 'start'));
-    }
-    if (hl != null) {
-      line(p([-off, 0, w]), p([-off, h, w]), [1, 0, 0]);
-      dims.append(label(hl, p([-off * 1.9, h / 2, w]), 'end'));
-    }
-  }
-  svg.append(dims);
-
-  // Missing side: an arrow up from the slice, with a "?"
-  if (arrow) {
-    const [ax, ay] = px(arrow.at);
-    const [bx, by] = px(add(arrow.at, [0, arrow.length, 0]));
-    const head = 12 * u;
-    svg.append(el('g', { class: 'stage-arrow' },
-      el('polyline', { points: `${ax},${ay} ${bx},${by}` }),
-      el('polyline', { points: `${bx - head},${by + head} ${bx},${by} ${bx + head},${by + head}` })));
-    svg.append(el('text', {
-      class: 'stage-q', x: (bx + 22 * u).toFixed(1), y: ((ay + by) / 2).toFixed(1), 'dominant-baseline': 'middle',
-    }, '?'));
-  }
-
-  // Composite: a large A or B over each box
-  for (const { at, size: [l, w, h], tag } of boxes) {
-    if (!tag) continue;
-    const [x, y] = px(add(at, [l / 2, h + 1.35, w / 2]));
-    const s = 40 * u;
-    svg.append(el('g', { class: `box-tag ${tag.toLowerCase()}` },
-      el('rect', { x: (x - s / 2).toFixed(1), y: (y - s / 2).toFixed(1), width: s.toFixed(1), height: s.toFixed(1), rx: (10 * u).toFixed(1) }),
-      el('text', { x: x.toFixed(1), y: y.toFixed(1), 'text-anchor': 'middle', 'dominant-baseline': 'central' }, tag)));
-  }
-
-  container.replaceChildren(svg);
 }

@@ -7,7 +7,8 @@ Drafted 2026-12-04 from `SPEC.md`. `SPEC.md` stays the source of truth; this fil
 | Phase | State |
 |---|---|
 | 1. Foundation and layout shell | Done 2026-12-04. Redesigned the same day after your review, and you approved the dark look |
-| 2 to 6 | Not started |
+| 2. The 3D stage | Done 2026-12-05 |
+| 3 to 6 | Not started |
 
 **Redesign (2026-12-04).** You found the first layout awful: buttons out of line, huge clunky text, and the picture stuck on the left. It isn't beautiful or elegant. Following your concept art, the 3D picture is now centered, with a narrow column of controls on the left and the equations on the right. Text is small and quiet, and the look is dark and glowing. SPEC §1, §2, §3.4, §4, §5 and §10 now describe this. Dark is the default. The light "paper" version stays behind `?theme=light`.
 
@@ -18,11 +19,25 @@ Drafted 2026-12-04 from `SPEC.md`. `SPEC.md` stays the source of truth; this fil
 - Layout check (after the redesign): every mode passes at 1920 × 1080, 1280 × 720 and 1024 × 768, with normal and with the largest numbers. Nothing overflows, and the smallest text is 14 px at 1920 × 1080. The long equations stack one step per line. A line that is still too wide, like "= 2,000,000 cubic units", shrinks to fit (`fitWidth` in `ui.js`).
 - `?worst` at the end of the address fills every number with its largest value, to check the layout. `?mode=hunt` (or any mode) opens that mode.
 - Placement: the units menu sits in the top bar next to mute. Speed (Slow, Normal, Fast) and Auto/Solid are switches at the bottom of the left column. In Hunt, the result line, progress, Found shelf, Show the rest and New hunt live in the right column.
-- Until Phase 2, the stage shows a flat SVG drawing of each mode's sample box (`drawStandIn` in `js/scene.js`). It sets the look the Three.js scene has to match: layer-gradient colors, bright edges, a glow behind, A/B labels, and the missing-side arrow.
+- Until Phase 2, the stage showed a flat SVG drawing of each mode's sample box. It set the look the Three.js scene had to match: layer-gradient colors, bright edges, a glow behind, A/B labels, and the missing-side arrow.
 - Random boxes use sides from 2 up (`DIFFICULTY` in `config.js`), so Predict never deals a 1 × 1 × 1. Big is 13 to 50.
 - Three.js 0.187.0 has no minified build, so `vendor/three/` is about 2.1 MB (much smaller when the server compresses it).
 - Lexend's file has no arrow glyphs (← → ↑ ↓). The shortcut sheet will draw arrow keys as shapes.
 - Node 22 no longer runs a folder passed to `node --test`, so `tests/index.js` loads the tests. `node --test tests/` works on every Node version.
+
+**Phase 2 notes**
+
+- New files: `js/anim.js` (the one animation engine: easing curve, tweens, frame loop), `js/shading.js` (face colors and crisp edge lines shared by cubes and solid), `js/cubes.js` and `js/solid.js`. `js/scene.js` is now the Three.js stage. SPEC §8 lists the two new files.
+- Cube gap is 7%, not 2%. At 2% the box read as one gridded slab. 7% matches the stand-in you approved. Dimension lines end in small ticks, not arrowheads, also as in the stand-in. SPEC §3.1 and §3.2 now say so.
+- Fit: the box fills 60% of the stage width or 56% of its height, whichever comes first, centered a little above the middle so the labels have room (`FIT` in `config.js`). Zoom stays between 0.45× and 1.6× of that fit (`ZOOM`).
+- Glow: each box has its own glow behind it and on the floor. It shrinks to the area the shape really covers, so a 100 × 1 × 1 rod gets a small glow, not a big oval. The light version has no glow.
+- Solid grid: a level is fully drawn while its lines are at least 8 px apart and fades just below that, as `gridStep` says. The every-10 lines stay until a face is almost edge-on, so no face loses its grid. In the dark version the lit top face draws its grid in the darker side color so it shows.
+- Labels: a side whose edge is shorter than about 18 px on screen hides its label (for example the 1-unit sides of a 100 × 1 × 1 rod).
+- Speed, measured on this Mac (M1 Pro) at 3840 × 2160 pixels: 12 × 12 × 12 cubes take 3.1 ms to draw, the 100 × 100 × 100 solid 2.6 ms. 60 fps allows 16.7 ms. Not yet tried on a school laptop or Chromebook.
+- No shimmer: the grid was checked at the start view, near the top, at eye level and turned, in a small window and at 1920 × 1080. With an orthographic camera every line on a face has the same spacing, so a level fades evenly across the whole face.
+- Not wired yet: the equations don't follow the side numbers (Phase 3), nor do hold-to-repeat and typing (Phase 3), nor the mode behaviors (Phase 4). Composite and Missing side already draw their shapes.
+- Dev addresses: `?box=13,12,12` sets the sides, `?view=top` (or `front`, `side`) turns the view, `?theme=light` shows the light version.
+- How it was checked: screenshots from headless Chrome with software WebGL (`--use-angle=swiftshader --enable-unsafe-swiftshader --force-prefers-reduced-motion`), one at a time, since parallel runs time out. The in-app browser has reduce motion on, so the animations (crossfade, cubes growing in, view turns) were checked in headless Chrome on the GPU (`--use-angle=metal`) by grabbing the 3D canvas from inside the page on each frame. It held 17 ms frames throughout.
 
 ---
 
@@ -72,7 +87,7 @@ Each phase ends with a check that I show you before starting the next one.
 
 - Orthographic camera in the textbook view. Drag to orbit with damping and tilt limits, and wheel or pinch to zoom within limits.
 - Auto-fit to about 70% of the stage. View buttons and arrow keys turn the view with eased 0.5 s moves. "Reduce motion" makes moves instant.
-- **Cubes:** one instanced mesh with a custom shader. It draws three face colors that lighten from the bottom layer to the top, crisp bright edges that stay smooth at any angle (WebGL can't draw thick lines by itself), 2% gaps, and fades and scales each cube. A soft glow sits behind the box and on the floor, matching the stand-in drawing.
+- **Cubes:** one instanced mesh with a custom shader. It draws three face colors that lighten from the bottom layer to the top, crisp bright edges that stay smooth at any angle (WebGL can't draw thick lines by itself), 7% gaps, and fades and scales each cube. A soft glow sits behind the box and on the floor, matching the stand-in drawing.
 - **Solid:** one box with a grid shader. Lines are antialiased in screen space, step 1 → 5 → 10 with fades, and every 10th line is stronger.
 - A 0.4 s crossfade between 12 and 13, the "Solid" tag, and the Auto/Solid switch.
 - Dimension lines and labels drawn as a crisp overlay that glides to the nearest edges.

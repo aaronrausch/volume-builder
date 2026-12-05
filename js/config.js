@@ -66,8 +66,13 @@ export const GRID_OPACITY = 0.3;
 
 // Rendering
 export const MAX_PIXEL_RATIO = 2;
-export const CUBE_GAP = 0.02;   // hairline gap between cubes, as a fraction of one cube
-export const FIT_FILL = 0.7;    // auto-fit: the shape fills about this much of the stage
+export const CUBE_GAP = 0.07;   // thin gap between cubes, as a fraction of one cube
+// Auto-fit: the shape fills this share of the stage's width or height, whichever
+// is tighter. With its side labels, that's about 70% of the stage. Its center sits
+// this far down the stage, leaving room for the view buttons underneath.
+export const FIT = { width: 0.6, height: 0.56, centerY: 0.47 };
+// Zoom limits, as multiples of the fitted zoom
+export const ZOOM = { min: 0.45, max: 1.6 };
 // The textbook view: turned toward the right side and tilted down to show the top (degrees)
 export const START_VIEW = { turn: 35, tilt: 28 };
 

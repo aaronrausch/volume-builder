@@ -1,11 +1,12 @@
 // Starts the app, switches modes and saves settings.
-// So far: the page shell and a flat stand-in for the 3D stage.
+// So far: the page shell and the 3D stage. Each mode's stage shows the box
+// from its side controls; the modes themselves come in Phases 3 and 4.
 
-import { MODES, STORAGE_KEY, DEFAULTS, UNITS } from './config.js';
+import { MODES, STORAGE_KEY, DEFAULTS, UNITS, HUNT_MAX } from './config.js';
 import { boxesWithVolume } from './math.js';
-import { renderSides, renderSidesAB, stepper, initSegmented, isTyping, fitWidth } from './ui.js';
+import { renderSides, renderSidesAB, stepper, initSegmented, isTyping, fitWidth, readSides } from './ui.js';
 import { boxThumb } from './modes/hunt.js';
-import { drawStandIn } from './scene.js';
+import { createStage } from './scene.js';
 
 const params = new URLSearchParams(location.search);
 // `?worst` fills every number with the largest values, to check that the layout holds.
@@ -37,11 +38,14 @@ function saveSettings() {
 
 const settings = loadSettings();
 const nums = (text) => text.split(',').map(Number);
+// `?box=12,12,12` starts Build with that box, for checking sizes.
+const BOX = params.get('box')?.split(',').map(Number);
 
 // ---------- Panel controls ----------
 
 for (const container of document.querySelectorAll('[data-sides]')) {
-  const values = nums(WORST ? container.dataset.worstValues : container.dataset.values);
+  let values = nums(WORST ? container.dataset.worstValues : container.dataset.values);
+  if (BOX?.length === 3 && container.dataset.sides === 'build') values = BOX;
   const hiddenText = (WORST && container.dataset.worstHidden) || container.dataset.hidden;
   const hidden = hiddenText === 'all' ? 'all' : Number(hiddenText ?? -1);
   renderSides(container, values, hidden);
@@ -54,7 +58,7 @@ for (const container of document.querySelectorAll('[data-sides-ab]')) {
 }
 
 for (const slot of document.querySelectorAll('[data-stepper]')) {
-  slot.replaceWith(stepper({ name: 'Volume', value: WORST ? slot.dataset.worstValue : slot.dataset.value }));
+  slot.replaceWith(stepper({ name: 'Volume', value: WORST ? slot.dataset.worstValue : slot.dataset.value, max: HUNT_MAX }));
 }
 
 const segs = {};
@@ -74,6 +78,8 @@ for (const seg of document.querySelectorAll('[data-seg]')) {
       settings[key] = value;
       saveSettings();
     }
+    if (key === 'draw') stage.setForceSolid(value === 'solid');
+    if (key === 'hide' || key === 'attach' || key === 'which') showStage();
   });
 }
 
@@ -82,7 +88,7 @@ units.value = settings.units;
 units.addEventListener('change', () => {
   settings.units = units.value;
   saveSettings();
-  drawStage();
+  stage.setUnits(UNITS[settings.units]);
 });
 
 const mute = document.getElementById('mute');
@@ -116,7 +122,6 @@ shelf.replaceChildren(...shelfBoxes.map((box, i) => {
 
 if (WORST) {
   for (const el of document.querySelectorAll('[data-worst]')) el.textContent = el.dataset.worst;
-  document.getElementById('solid-tag').classList.add('is-on');
 }
 
 // ---------- Math lines fit the right rail ----------
@@ -125,31 +130,69 @@ const mathLines = document.querySelectorAll('.rail-right :is(.eq-stack, .line, .
 const fitMath = () => mathLines.forEach(fitWidth);
 new ResizeObserver(fitMath).observe(document.querySelector('.rail-right'));
 
-// ---------- Stage stand-in ----------
+// ---------- Stage ----------
 
-// What each mode's stage looks like with the sample numbers in the panels.
-const SAMPLE_SCENES = {
-  build: { boxes: [{ at: [0, 0, 0], size: [4, 3, 3], labels: [4, 3, 3] }] },
-  predict: { boxes: [{ at: [0, 0, 0], size: [4, 3, 3], labels: ['?', '?', '?'] }] },
-  hunt: { boxes: [{ at: [0, 0, 0], size: [2, 3, 5], labels: [2, 3, 5] }] },
-  composite: {
-    boxes: [
-      { at: [0, 0, 0], size: [4, 3, 2], tag: 'A' },
-      { at: [4, 0, 0], size: [2, 3, 4], colors: 'highlight', tag: 'B' },
-    ],
-  },
-  missing: {
-    boxes: [{ at: [0, 0, 0], size: [4, 3, 1], labels: [4, 3, null] }],
-    arrow: { at: [2, 1.25, 1.5], length: 2.1 },
-  },
-};
+const stage = createStage({
+  host: document.getElementById('stage-canvas'),
+  stage: document.getElementById('stage'),
+  dragArea: document.getElementById('stage-drag'),
+  solidTag: document.getElementById('solid-tag'),
+  theme: THEME,
+});
+stage.setUnits(UNITS[settings.units]);
+stage.setForceSolid(settings.draw === 'solid');
 
-const placeholder = document.getElementById('placeholder');
-function drawStage() {
-  const scene = SAMPLE_SCENES[document.body.dataset.mode] || SAMPLE_SCENES.build;
-  drawStandIn(placeholder, scene, { theme: THEME, units: UNITS[settings.units] });
+const sidesOf = (mode) => readSides(document.querySelector(`[data-sides="${mode}"]`));
+const AXES = { length: 0, width: 1, height: 2 };
+
+// What the stage shows in each mode, from that mode's side controls.
+function sceneFor(mode) {
+  if (mode === 'composite') {
+    const all = readSides(document.querySelector('[data-sides-ab]'));
+    const a = [all[0], all[2], all[4]];
+    const b = [all[1], all[3], all[5]];
+    const attach = segs.attach?.value ?? 'right';
+    // Right: against A's right face, lined up with its front edge.
+    // Back: against A's back face, lined up with its left edge. Top: on A, at its back-left corner.
+    const at = {
+      right: [a[0], 0, a[1] - b[1]],
+      back: [0, 0, -b[1]],
+      top: [0, a[2], 0],
+    }[attach];
+    return {
+      shapes: [
+        { id: 'main', at: [0, 0, 0], size: a, tag: 'A' },
+        { id: 'b', at, size: b, colors: 'highlight', tag: 'B' },
+      ],
+    };
+  }
+  if (mode === 'missing') {
+    // One slice made by the two known sides, and a "?" arrow along the missing one
+    const sides = sidesOf('missing');
+    const which = segs.which?.value === 'random' ? 'height' : (segs.which?.value ?? 'height');
+    const axis = AXES[which];
+    const size = sides.map((v, i) => (i === axis ? 1 : v));
+    const labels = sides.map((v, i) => (i === axis ? null : v));
+    const center = [size[0] / 2, size[2] / 2, size[1] / 2];
+    const dir = [[1, 0, 0], [0, 0, 1], [0, 1, 0]][axis];
+    const at = center.map((c, i) => c + dir[i] * ([size[0], size[2], size[1]][i] / 2 + 0.15));
+    return { shapes: [{ at: [0, 0, 0], size, labels }], arrow: { at, dir } };
+  }
+  const sides = sidesOf(mode);
+  const hideAll = mode === 'predict' && segs.hide?.value === 'all';
+  return { shapes: [{ at: [0, 0, 0], size: sides, labels: hideAll ? ['?', '?', '?'] : sides }] };
 }
-new ResizeObserver(drawStage).observe(placeholder);
+
+function showStage() {
+  const { shapes, arrow } = sceneFor(document.body.dataset.mode);
+  stage.setShapes(shapes, { arrow });
+}
+
+document.addEventListener('side-change', showStage);
+
+for (const button of document.querySelectorAll('.views button')) {
+  button.addEventListener('click', () => stage.setView(button.dataset.value));
+}
 
 // ---------- Modes ----------
 
@@ -165,7 +208,7 @@ function setMode(mode) {
   }
   settings.mode = mode;
   saveSettings();
-  if (document.documentElement.classList.contains('ready')) drawStage();
+  showStage();
 }
 
 document.addEventListener('keydown', (event) => {
@@ -175,10 +218,25 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
   } else if (event.key === 'm' || event.key === 'M') {
     mute.click();
+  } else if (event.key === '0') {
+    stage.setView('start');
+  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    stage.turn(event.key === 'ArrowRight' ? -15 : 15);
+    event.preventDefault();
+  } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    stage.tilt(event.key === 'ArrowUp' ? 10 : -10);
+    event.preventDefault();
+  } else if (event.key === 's' || event.key === 'S') {
+    segs.draw?.set(settings.draw === 'solid' ? 'auto' : 'solid');
+    settings.draw = segs.draw.value;
+    saveSettings();
+    stage.setForceSolid(settings.draw === 'solid');
   }
 });
 
 setMode(params.get('mode') || settings.mode);
+// `?view=top` (or front, side) opens in that view, for checks.
+if (params.get('view')) stage.setView(params.get('view'));
 
 // ---------- Show the app once the font is ready ----------
 
@@ -186,7 +244,6 @@ Promise.race([
   document.fonts.load('400 15px Lexend').then(() => document.fonts.ready),
   new Promise((resolve) => setTimeout(resolve, 1500)),
 ]).then(() => requestAnimationFrame(() => {
-  drawStage();
   fitMath();
   document.documentElement.classList.add('ready');
 }));

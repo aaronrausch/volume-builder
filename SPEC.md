@@ -97,7 +97,7 @@ Color is never the only signal. Box A and Box B also carry "A" and "B" labels.
 - **Rotate:** drag with the mouse or touch to orbit, with gentle inertia (damping). Limit the tilt so you can go from straight down (top view) to just above the floor, but never under the box. Mouse wheel or pinch zooms, within limits that keep the whole shape on screen.
 - **View buttons:** "Start view", "Top", "Front" and "Side", each with a smooth 0.5 s turn. The top view shows the base layer as a clear grid, for talking about base area.
 - **Auto-fit:** when the size changes, the camera eases its zoom so the whole shape fills about 70% of the stage. This works for a 1 × 1 × 1 cube, a 100 × 100 × 100 block and a 100 × 1 × 1 rod.
-- **Side labels:** dimension lines with arrowheads run along one length edge, one width edge and one height edge. Each has its length ("4 units", "4 cm" and so on), with the number brighter than the unit. The labels always face the camera and glide to the edges nearest the viewer as the box turns.
+- **Side labels:** dimension lines with small end ticks run along one length edge, one width edge and one height edge. *(Changed 2026-12-05 from arrowheads, to match the approved redesign.)* Each has its length ("4 units", "4 cm" and so on), with the number brighter than the unit. The labels always face the camera and glide to the edges nearest the viewer as the box turns.
 - **No WebGL:** show one plain line, "This computer can't show 3D. Try Chrome or Edge.", instead of a blank screen.
 
 ### 3.2 Cubes or solid
@@ -106,7 +106,7 @@ The app chooses how to draw the box:
 
 | When | Drawn as |
 |---|---|
-| Every side is 12 or less (`CUBE_LIMIT` in `config.js`) | **Cubes.** Separate unit cubes, each with crisp edges in its set's edge color on every side, and a hairline gap (about 2% of a cube) between them |
+| Every side is 12 or less (`CUBE_LIMIT` in `config.js`) | **Cubes.** Separate unit cubes, each with crisp edges in its set's edge color on every side, and a thin gap (about 7% of a cube) between them. *(Changed 2026-12-05 from 2%: at 2% the box read as one gridded slab, not separate cubes.)* |
 | Any side is more than 12 | **Solid.** One smooth prism with the same face colors and crisp outer edges, plus a unit grid on its faces |
 | The teacher picks "Solid" in the left column (any size) | **Solid**, even for small boxes. This bridges counting cubes to using the formula. The choices are "Auto" (default) and "Solid". Cubes can't be forced above the limit |
 
@@ -298,6 +298,8 @@ volume-builder/
   js/config.js          CUBE_LIMIT = 12, MAX_SIDE = 100, HUNT_MAX = 1000, timings and colors
   js/main.js            starts the app, switches modes, saves settings
   js/scene.js           Three.js scene, camera, labels, transitions
+  js/anim.js            the one animation engine: easing, tweens, frame loop
+  js/shading.js         face colors and crisp edge lines shared by cubes and solid
   js/cubes.js           instanced cube rendering and cube build animation
   js/solid.js           solid prism, grid shader, solid build animation
   js/math.js            pure functions only (see below)
