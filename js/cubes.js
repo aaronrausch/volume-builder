@@ -7,7 +7,7 @@
 // the build), and an accent amount (the newest layer, and hidden cubes).
 //
 // Hidden cubes: cubes you can't see from where the viewer is are drawn solid
-// in the accent color, striped, while the rest turn into see-through ghosts
+// in the accent color, while the rest turn into see-through ghosts
 // (uGhost 0 to 1). As the box turns, cubes that become hidden grow inside
 // their ghosts and cubes that come into view shrink away (aHidden eases).
 // That takes three passes (see scene.js): the hidden cubes, then the ghosts'
@@ -101,14 +101,6 @@ const fragmentShader = /* glsl */ `
     }
     vec3 face = mix(own, faceColor(uAccent, vNormal, heightT(vY, uTop, 0.0)), vAccent);
     vec3 edge = mix(uColors[${EDGE}], uAccent[${EDGE}], vAccent);
-    // Hidden cubes, while ghosting: diagonal stripes of a lighter tone
-    if (uPass > 0.5 && uPass < 1.5 && uGhost > 0.001) {
-      float t = (vUv.x + vUv.y) * 2.5;
-      float d = abs(fract(t) - 0.5);
-      float aa = fwidth(t);
-      float band = smoothstep(0.25 - aa, 0.25 + aa, d);
-      face = mix(face, mix(face, edge, 0.32), band * uGhost);
-    }
     float e = borderLine(min(vUv, 1.0 - vUv), fwidth(vUv), uEdgePx);
     vec3 col = mix(face, edge, e * uEdgeAlpha);
     col = mix(uBg, col, 0.35 + 0.65 * vP); // a cube brightens as it grows in

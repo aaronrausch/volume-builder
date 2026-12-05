@@ -66,7 +66,7 @@ This works without the internet, so it is also a backup if the school network bl
 - **Full screen gives the biggest picture.** Press **F11** on Windows, or **Control + Command + F** on a Mac.
 - Everything scales to fit the window. It is designed for 1920 × 1080 and also works at 1280 × 720 and 1024 × 768.
 - In a bright room, press **D** for light mode. Press **C** to try other box colors.
-- The button with two sliders at the top right opens **Settings**: a background, box colors (some give every layer its own color), your own color for each layer, and switches to hide the timer, the side labels or the sounds.
+- The button with two sliders at the top right opens **Settings**: a background, box colors (some give every layer its own color), your own color for each layer, and switches for the timer, the sounds and the side labels (with their numbers, lines only, or none, and thin, medium or thick lines).
 - Drag the box to turn it any way, even upside down. Press **U** (or the button beside the views) to stand it upright again.
 - Press **P** to pause a build mid-way and talk about it, and **P** again to go on.
 - The app remembers your units, speed, sound, colors, background, light or dark, your Settings choices and the last mode, in this browser on this computer.
@@ -95,9 +95,10 @@ Press **?** in the app to see these on screen.
 |---|---|
 | Space | Build, or Reveal (Predict, Missing side), or Check (Hunt) |
 | P | Pause or play a build or reveal |
-| H | Hide or show the numbers (Predict) |
+| H | Hide or show the volume and working (Build), the numbers (Predict), or the boxes' lines (Composite Predict) |
 | L | Separate or join the layers (Build); Split or Join (Composite) |
 | X | Show or hide the hidden cubes (Build) |
+| Shift + X | Lock the hidden cubes, so you can turn the box and see them (Build) |
 | K | Chisel on or off: click a cube to take it out (Build) |
 | Z | Put back the last chisel cut (Build) |
 | S | Switch between Auto and Solid drawing |

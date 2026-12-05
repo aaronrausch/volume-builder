@@ -71,7 +71,7 @@ Color is never the only signal. Box A and Box B also carry "A" and "B" labels, a
 
 **Your own colors.** *(Added 2026-12-05.)* In Settings the teacher can pick a color for any layer, 1 to 12. Layers left empty get a gentle gradient between the picked ones (or out from the one picked), so a single pick still makes a pleasant set. An × clears a pick.
 
-**Backgrounds.** *(Added 2026-12-05.)* Settings offers Glow (the default above), Plain, Ocean, Dusk, Forest and Graph paper, each with a dark and a light version.
+**Backgrounds.** *(Added 2026-12-05.)* Settings offers Glow (the default above), Plain, Ocean, Dusk, Forest and Graph paper, each with a dark and a light version. Graph paper's square is a whole number of pixels (36 at 1920 wide), so its strong line every five squares always lands on a fine line. *(Fixed 2026-12-05: at in-between window sizes the browser rounded the two grids differently, and the strong lines drifted across the fine ones.)*
 
 All colors for both versions live in `js/config.js` (palettes and backgrounds), `js/color.js` (layer gradients) and the top of `css/styles.css`. The light version of each palette is worked out from its dark one unless `config.js` spells it out.
 
@@ -100,7 +100,7 @@ All colors for both versions live in `js/config.js` (palettes and backgrounds), 
 *(Added 2026-12-05.)* The Settings button (two sliders) in the top right opens Settings, a window over the app (Escape or a click outside closes it):
 
 - **Look:** light or dark, the background (section 2.2) and the box colors.
-- **In class:** show or hide Predict's timer, the side labels on the box, and sounds.
+- **In class:** show or hide Predict's timer; side labels on the box as Show, Lines only (the dimension lines without their numbers, so the class measures by counting; a "?" still shows) or Hide; label lines Thin, Medium (the default) or Thick; and sounds. *(Lines only and line thickness added 2026-12-05.)*
 - **Your own colors:** a color for each layer (section 2.2).
 - **Reset settings** puts the look and class choices back as they started. The mode and your own colors stay.
 - **Help and shortcuts** opens `help.html`, a plain page that reads like a note from one teacher to another, with no names: how it works, the four modes, Composite, turning the box, layers, hidden cubes and the chisel, Settings, every keyboard shortcut, a few tips, and privacy. It uses the same light or dark as the app.
@@ -113,11 +113,12 @@ All colors for both versions live in `js/config.js` (palettes and backgrounds), 
 
 - **Camera:** orthographic, not perspective, so rows line up the way textbook drawings do.
 - **Start view:** the textbook angle, showing the top, front and right side. Every new box opens in this view.
-- **Rotate:** drag with the mouse or touch, the same two ways the arrow keys turn it. Sideways spins the box on its own up direction, like a turntable, with the side nearest the class following the pointer. Up and down tips it toward or away from the class with no limit, so it can go all the way over and upside-down. A drag never rolls the box onto its side. Upside-down, a sideways drag spins the other way, so the near side still follows the pointer. A flick keeps it turning for a moment. Mouse wheel or pinch zooms, within limits that keep the whole shape on screen. *(Changed 2026-12-05 from a tilt limit that never went under the box. Changed again the same day: a free "ball in your hand" drag felt sticky and went the wrong way. A sideways drag from the start view tipped the box over, and circles left it rolled.)*
+- **Rotate:** drag with the mouse or touch, the same two ways the arrow keys turn it. Sideways spins the box on its own up direction, like a turntable, with the side nearest the class following the pointer. Up and down tips it toward or away from the class with no limit, so it can go all the way over and upside-down. A drag never rolls the box onto its side. Upside-down, a sideways drag spins the other way, so the near side still follows the pointer. A flick keeps it turning for a moment. Mouse wheel or pinch zooms, from a fifth of the fitted size to five times it, close enough that the box fills the window behind the columns. The wheel's zoom glides: each notch eases in over about a tenth of a second, and a notch zooms about 1.4×. A pinch follows the fingers exactly. *(Zoom changed 2026-12-05: it stopped at 0.45× to 1.6× and never let the box past the stage, and each wheel notch jumped.)* *(Rotate changed 2026-12-05 from a tilt limit that never went under the box. Changed again the same day: a free "ball in your hand" drag felt sticky and went the wrong way. A sideways drag from the start view tipped the box over, and circles left it rolled.)*
 - **Level:** a button to the right of the view buttons (key U) shows an arrow that always points the way the box's top faces on screen. When the box is upside-down the button lights up, and only then. *(Fixed 2026-12-05: it used to light, or not, depending on how the box got there. Its arrow now turns smoothly.)* Pressing it stands the box upright again in a smooth turn, seen from the same side. The floor glow fades while the box isn't upright.
 - **View buttons:** "Start view", "Top", "Front" and "Side", each with a smooth 0.5 s turn. The top view shows the base layer as a clear grid, for talking about base area.
 - **Auto-fit:** when the size changes, the camera eases its zoom so the whole shape fills about 70% of the stage. This works for a 1 × 1 × 1 cube, a 100 × 100 × 100 block and a 100 × 1 × 1 rod.
 - **Side labels:** dimension lines with small end ticks run along one length edge, one width edge and one height edge. *(Changed 2026-12-05 from arrowheads, to match the approved redesign.)* Each has its length ("4 units", "4 cm" and so on), with the number in the side's color and the unit softer. The labels always face the camera and glide to clear outline edges as the box turns (length and width below, height on the left in the usual views), so they still find room upside-down. *(Fixed 2026-12-05: after a small change to a side, a label could overshoot by about a cube's width and come back. The camera now re-fits in step with the shape, so labels glide straight to their new place.)*
+  - *Fixed again 2026-12-05,* after a screen recording from the teacher: a turn of about one degree could make a label jump half its width. Each label snapped between centered and left or right aligned as its line's angle crossed a threshold, and while changing edge it slid across the box and flipped to the other side of its line. Now the number always sits centered beyond the middle of its line, as far out as its own width and height need, so it moves smoothly at every angle. A label changes edge only once the other edge is clearly better (14 px), and then fades out and back in at the new edge. The gap between a line and its number is 22 px at 1920 wide, a little more room than before (`LABEL_PAD` and `LABEL_STICK` in `scene.js`). Checked by turning the box a few pixels at a time: no label moves more than 1.5 px beyond its line's own motion in a step (it was up to 128 px).
 - **No WebGL:** show one plain line, "This computer can't show 3D. Try Chrome or Edge.", instead of a blank screen.
 
 ### 3.2 Cubes or solid
@@ -199,9 +200,11 @@ The mode tabs are Build, Predict, Hunt and Missing side. Keys 1 to 4 switch betw
   - **Which way the layers go** *(added 2026-12-05)*: the small button beside it opens a menu of three pictures: **Base** (flat layers stacked up, the default), **Side** (layers standing side by side along the length) and **Front** (front to back along the width). The small button shows the current choice. The layers, the layer colors, the build (section 3.3) and the working all follow: with Side on a 4 × 3 × 3 box, the working reads "Base: 3 × 3 = 9" and "Layers: 9 × 4 = 36". Changing it crossfades the colors and slides separated layers closed and open again. It is remembered.
 - **Hidden cubes:** the cubes you can't see from where you're looking.
   - *Changed 2026-12-05:* they follow the view. As the box turns, cubes ease into or out of hidden (about 0.25 s) to match the faces in sight. A face counts once it turns at least a little toward the class. From the start view this is (l − 1) × (w − 1) × (h − 1); from straight in front it is every cube behind the front face.
-  - In cube mode, the visible cubes become see-through ghosts (about 15% opacity, edges still faint), and the hidden cubes show solid in the accent color, drawn with soft diagonal stripes so they read as "inside" on a projector, in dark and in light. *(Stripes added 2026-12-05.)*
+  - In cube mode, the visible cubes become see-through ghosts (about 15% opacity, edges still faint), and the hidden cubes show solid in the accent color. *(Diagonal stripes were added and taken away again 2026-12-05: they made the screen too busy.)*
+  - **Lock** *(added 2026-12-05, Shift+X)*: a small padlock button beside Hidden cubes keeps the cubes that are hidden right now hidden, however the box turns, so the class can turn it and see them from another side. The Seen and Hidden cards hold still while it's locked. Turning Hidden cubes off, or leaving Build, unlocks it.
   - In solid mode, the outer shell becomes a ghost and the hidden inner block shows as an accent-colored solid, its faces easing in and out as the view changes.
   - Two small cards appear in the right column: "Seen 24" and "Hidden 12", the hidden count in the accent color like the hidden cubes. They update as the box turns. *(Changed 2026-12-05 from a sentence. Fixed 2026-12-04: for 4 × 3 × 3 the formula gives 3 × 2 × 2 = 12 hidden, leaving 24 you can see.)*
+- **Hide** *(added 2026-12-05, key H)*: Nothing (the default), Volume or All, for the class to work it out first. Volume puts "?" in the Volume card and in the layers' total ("12 × 3 = ?"), keeping the base. All also folds the working away, leaving "l × w × h" under the card. While hidden, the card stays dashed and empty, even after a build. H switches between Nothing and the last hiding choice.
 - **Chisel** *(added 2026-12-05, key K)*: takes cubes out, in cube mode only (it is turned off in solid mode).
   - Click a cube to take it out. Drag from one cube to another to take out the whole block between them; the block lights up in the accent color while you drag. A drag that starts off the box still turns it. The cursor is a crosshair over the stage.
   - At least one cube always stays. Each cut is one step: **Undo** (key Z) puts back the last cut, and **Put back** puts every cube back. Changing a side keeps the cuts that still fit; Build, Reset and Random box clear them.
@@ -258,6 +261,7 @@ The mode tabs are Build, Predict, Hunt and Missing side. Keys 1 to 4 switch betw
 - **New shape** (key R) deals a random shape: 2 boxes, 3 boxes, Cut out, or Mix. Difficulty is up to 5, up to 8, up to 12 or Big, as in Predict. A new difficulty deals a new shape when you come back.
 - Random shapes never hide a box: from the start view, each box (and each notch) must show at least 35% of its top, front and right faces, weighted by area. This is checked by stepping a ray from points on each face toward the camera (`visibleShares` and `clearView` in `composite.js`).
 - **Predict** works as in section 4.2, with the timer: Reveal builds the shape and fills in the lines.
+  - **Hide** *(added 2026-12-05, key H)*: Total only (the boxes' lines show their sides, every volume "?") or Everything (the boxes' lines fold away, leaving the question and the "?" total). Composite shapes have no side labels, so the lines gave the sides away; with Everything the class counts from the picture. Reveal brings each line back as its box lands.
 - **Missing side:** the total and every side but one are given; the missing side shows "?" in its box's line. Reveal builds that box again, works out its volume from the total, then the side from its volume.
 
 ### 4.5 Missing side
@@ -265,7 +269,7 @@ The mode tabs are Build, Predict, Hunt and Missing side. Keys 1 to 4 switch betw
 - The app shows a volume and two side lengths. The third side is "?".
 - **Which side is missing:** Length, Width, Height or Random. The default is Height.
 - **New problem** makes a random problem using the Predict difficulty setting. The teacher can also set a problem by hand by setting all three sides, then hiding one.
-- **Before the reveal,** the stage shows one slice, the face made by the two known sides (for a missing height, that's the base layer). An arrow with a "?" points along the missing direction. No outline of the full box is shown, so students can't count to the answer.
+- **Before the reveal,** the stage shows one slice, the face made by the two known sides (for a missing height, that's the base layer). An arrow with a "?" points along the missing direction. It always runs from the slice past the outline of the box on screen, at least 110 px beyond it, with the "?" beside the part outside, so the box never hides it, even seen from nearly straight above. It fades out only within about 3° of pointing straight at the class, where it can't show a direction. *(Changed 2026-12-05: it had a fixed length, so from above it lay on top of the slice.)* No outline of the full box is shown, so students can't count to the answer.
 - **Reveal:** slices stack along the missing direction while a counter climbs (12, 24, 36) until it reaches the volume. In solid mode, the shape grows smoothly and the counter ticks at each unit line.
 - **Right column** *(rewritten 2026-12-05)*: the question names the missing side in its color ("What is the height?"), then a Volume card ("36 cubic units", the given), then the answer card ("Height", reading "?" until the reveal ends). The working appears during the reveal: "Base: 4 × 3 = 12" ("One layer" when the missing side is the length or width), "Skip count: 12, 24, 36" (past five numbers, "12, 24, 36, … 96"), then "Divide: 36 ÷ 12 = 3", and the answer card fills with "3 units". The "?" arrow on the stage takes the missing side's color. Picking the chosen side again hides it again, for another try.
 
@@ -304,9 +308,10 @@ One cube always equals one cubic unit of the chosen kind. The setting applies to
 |---|---|
 | Space | Build, or Reveal in Predict and Missing side, or Check in Hunt *(Check added 2026-12-05)* |
 | P | Pause or play a running build or reveal |
-| H | Hide or show numbers (Predict) |
+| H | Hide or show: the volume and working (Build), the numbers (Predict), or the boxes' lines (Composite Predict) *(Build and Composite added 2026-12-05)* |
 | L | Separate or join layers (Build); Split or Join (Composite) |
 | X | Hidden cubes on or off (Build) |
+| Shift+X | Lock the hidden cubes while the box turns (Build) *(added 2026-12-05)* |
 | K | Chisel on or off (Build) *(added 2026-12-05)* |
 | Z | Undo the last chisel cut (Build) *(added 2026-12-05)* |
 | S | Switch between Auto and Solid drawing |
@@ -341,7 +346,7 @@ A Slow, Normal or Fast setting at the bottom of the left column, as described in
 
 ### Remembered settings
 
-Save units, speed, mute, Auto or Solid, light or dark, the background, the box colors and your own colors, whether the timer and side labels show, which way the layers go, the last mode and whether Composite is on, in `localStorage`. Nothing else is stored. *(The background, own colors, timer, labels, layer direction and Composite were added 2026-12-05. An old saved "composite" mode opens as Build with Composite on.)*
+Save units, speed, mute, Auto or Solid, light or dark, the background, the box colors and your own colors, whether the timer shows, the side labels (Show, Lines only or Hide) and their line thickness, which way the layers go, the last mode and whether Composite is on, in `localStorage`. Nothing else is stored. *(The background, own colors, timer, labels, line thickness, layer direction and Composite were added 2026-12-05. An old saved "composite" mode opens as Build with Composite on.)*
 
 ---
 

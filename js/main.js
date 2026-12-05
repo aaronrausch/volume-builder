@@ -24,11 +24,11 @@ const WORST = params.has('worst');
 const noPicks = () => new Array(LAYER_COUNT).fill(null);
 const SAVED_DEFAULTS = {
   units: 'units', speed: 'normal', draw: 'auto', muted: false, mode: 'build', composite: false,
-  theme: 'dark', palette: 'ocean', background: 'glow', showTimer: true, showLabels: true, layerColors: noPicks(),
+  theme: 'dark', palette: 'ocean', background: 'glow', showTimer: true, labels: 'on', labelLines: 'medium', layerColors: noPicks(),
   layerAxis: 2, // Separate layers: which side counts the layers (2 height, the base)
 };
 // What Reset settings puts back (the mode and your own colors stay)
-const LOOK_AND_CLASS = ['units', 'speed', 'draw', 'muted', 'theme', 'palette', 'background', 'showTimer', 'showLabels'];
+const LOOK_AND_CLASS = ['units', 'speed', 'draw', 'muted', 'theme', 'palette', 'background', 'showTimer', 'labels', 'labelLines'];
 
 function loadSettings() {
   try {
@@ -45,7 +45,12 @@ function loadSettings() {
     const picks = Array.isArray(settings.layerColors) ? settings.layerColors : [];
     settings.layerColors = Array.from({ length: LAYER_COUNT }, (_, i) => (isHex(picks[i]) ? picks[i] : null));
     settings.showTimer = settings.showTimer !== false;
-    settings.showLabels = settings.showLabels !== false;
+    // Side labels: numbers and lines ('on'), lines only, or none. (They used
+    // to be a plain on or off, showLabels.)
+    if (settings.showLabels === false && !settings.labels) settings.labels = 'off';
+    delete settings.showLabels;
+    if (!['on', 'lines', 'off'].includes(settings.labels)) settings.labels = 'on';
+    if (!['thin', 'medium', 'thick'].includes(settings.labelLines)) settings.labelLines = 'medium';
     return settings;
   } catch {
     return { ...SAVED_DEFAULTS, layerColors: noPicks() };
@@ -250,7 +255,8 @@ showOwn();
 
 function showClassSettings() {
   root.dataset.timer = settings.showTimer ? 'on' : 'off';
-  root.dataset.labels = settings.showLabels ? 'on' : 'off';
+  root.dataset.labels = settings.labels;
+  root.dataset.labelLines = settings.labelLines;
 }
 showClassSettings();
 
@@ -508,8 +514,13 @@ const timerSeg = initSegmented(settingsEl.querySelector('[data-seg="show-timer"]
   saveSettings();
   showClassSettings();
 });
-const labelsSeg = initSegmented(settingsEl.querySelector('[data-seg="show-labels"]'), settings.showLabels ? 'on' : 'off', (value) => {
-  settings.showLabels = value === 'on';
+const labelsSeg = initSegmented(settingsEl.querySelector('[data-seg="show-labels"]'), settings.labels, (value) => {
+  settings.labels = value;
+  saveSettings();
+  showClassSettings();
+});
+const lineSeg = initSegmented(settingsEl.querySelector('[data-seg="label-lines"]'), settings.labelLines, (value) => {
+  settings.labelLines = value;
   saveSettings();
   showClassSettings();
 });
@@ -524,7 +535,8 @@ document.getElementById('settings-reset').addEventListener('click', () => {
   units.dispatchEvent(new Event('change'));
   setMuted(settings.muted);
   timerSeg.set('on');
-  labelsSeg.set('on');
+  labelsSeg.set(settings.labels);
+  lineSeg.set(settings.labelLines);
   showClassSettings();
   for (const item of bgItems) item.setAttribute('aria-checked', String(item.dataset.value === settings.background));
   smoothly(() => {
@@ -576,7 +588,8 @@ document.addEventListener('keydown', (event) => {
   } else if ('lxhrtkz'.includes(key) && key.length === 1 && !event.metaKey && !event.ctrlKey) {
     // L layers or Split, X hidden cubes, H hide, R random box or new problem,
     // T timer, K chisel, Z undo a chisel cut
-    if (!event.repeat && !(key === 't' && !settings.showTimer)) modeKeys[key]?.();
+    // (Shift+X locks the hidden cubes)
+    if (!event.repeat && !(key === 't' && !settings.showTimer)) modeKeys[key === 'x' && event.shiftKey ? 'X' : key]?.();
   } else if (key === 'm') {
     mute.click();
   } else if (key === 'p') {

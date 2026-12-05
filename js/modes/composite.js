@@ -201,14 +201,16 @@ function createCompositeLines(out, getUnits, { ask }) {
       r.show(steps(boxes));
       answer.classList.remove('is-off');
     },
-    // Predict before Reveal: the boxes' sides show, every volume reads "?"
-    cover(boxes) {
+    // Predict before Reveal: the boxes' sides show, every volume reads "?".
+    // With all, the boxes' lines fold away too: only the question and the
+    // "?" total, so the class counts from the picture.
+    cover(boxes, all = false) {
       render(boxes);
       values = valuesFor(boxes);
       r.mask(false);
       r.set(values);
       r.show(true, false);
-      r.show([...boxes.map((_, i) => `b${i}`), 'total']);
+      r.show([...(all ? [] : boxes.map((_, i) => `b${i}`)), 'total']);
       for (const el of out.querySelectorAll('.work-list .n:not(.len):not(.wid):not(.hgt), .card-value .n')) el.textContent = '?';
       answer.classList.add('is-off');
     },
@@ -510,6 +512,8 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
   const revealBtn = controls.querySelector('[data-action="reveal"]');
   const randomBtn = controls.querySelector('[data-action="random"]');
   const kindSeg = initSegmented(controls.querySelector('[data-seg="kind"]'), 'any', () => newShape());
+  // Hide: Total only (the boxes' sides show) or Everything (they fold away)
+  const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'total', () => cover());
   timer.addControls(controls);
   const lines = createCompositeLines(out, getUnits, { ask: 'What is the total volume?' });
   let dealt = getDifficulty(); // the difficulty this shape was dealt at
@@ -524,7 +528,7 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
 
   function cover() {
     stopRun();
-    lines.cover(boxes);
+    lines.cover(boxes, hideSeg.value === 'all');
     if (active) stage.setShapes(stageShapes(boxes));
   }
 
@@ -558,6 +562,13 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
     });
   }
 
+  // H: switch between "Total only" and "Everything"
+  function toggleHide() {
+    if (!active) return;
+    hideSeg.set(hideSeg.value === 'all' ? 'total' : 'all');
+    cover();
+  }
+
   revealBtn.addEventListener('click', reveal);
   randomBtn.addEventListener('click', newShape);
   cover();
@@ -578,7 +589,7 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
     },
     onSides() {},
     onDifficulty: newShape,
-    keys: { ' ': reveal, r: newShape, t: () => timer.toggle() },
+    keys: { ' ': reveal, r: newShape, h: toggleHide, t: () => timer.toggle() },
     stopTimer: () => timer.stop(),
     setUnits: lines.setUnits,
   };

@@ -10,7 +10,7 @@ import { LAYERS_MAX, LAYER_GAP, SPEEDS } from '../config.js';
 import { randomBuildBox, sameBox } from '../math.js';
 import { cubeSlot } from '../cubes.js';
 import { reducedMotion } from '../anim.js';
-import { readSides, createVolumeLines, card, h, layerIcon, LAYER_NAMES } from '../ui.js';
+import { readSides, createVolumeLines, card, h, layerIcon, LAYER_NAMES, initSegmented } from '../ui.js';
 import * as sound from '../sound.js';
 
 export function createBuildMode({ stage, controls, out, getSpeed, getUnits, layerAxis = 2, onLayerAxis = () => {} }) {
@@ -20,6 +20,7 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits, laye
   const layerMenuBtn = controls.querySelector('[data-action="layer-menu"]');
   const layerMenu = controls.querySelector('.layer-menu');
   const hiddenBtn = controls.querySelector('[data-toggle="hidden"]');
+  const lockBtn = controls.querySelector('[data-toggle="hidden-lock"]');
   const buildBtn = controls.querySelector('[data-action="build"]');
   const randomBtn = controls.querySelector('[data-action="random"]');
   const resetBtn = controls.querySelector('[data-action="reset"]');
@@ -31,6 +32,7 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits, laye
   let layers = false;
   let axis = [0, 1, 2].includes(layerAxis) ? layerAxis : 2; // the side that counts the layers
   let hidden = false;
+  let locked = false; // Hidden cubes keep the cubes hidden when locked, however the box turns
   let chisel = false;
   let cuts = [];     // the chisel's cuts, oldest first: each a list of cube slots
   let building = false;
@@ -41,6 +43,21 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits, laye
 
   const lines = createVolumeLines(out, getUnits);
   lines.setAxis(axis);
+  // Hide: Nothing, Volume (the volume reads "?") or All (the working folds
+  // away too), for the class to work it out before the teacher shows it
+  let lastHide = 'all';
+  const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'none', (value) => setHide(value));
+  function setHide(value) {
+    if (value !== 'none') lastHide = value;
+    hideSeg.set(value);
+    lines.setHide(value);
+    if (!building) showAll(true);
+  }
+  // H: hide (as last chosen) or show
+  function toggleHide() {
+    if (!active) return;
+    setHide(hideSeg.value === 'none' ? lastHide : 'none');
+  }
   const r = lines.readout;
   // Hidden cubes: how many the viewer sees, and how many hide inside (they
   // change as the box turns, or as the chisel opens it up)
@@ -298,6 +315,8 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits, laye
   function setHidden(on) {
     hidden = on;
     hiddenBtn.setAttribute('aria-pressed', String(on));
+    lockBtn.disabled = !on;
+    if (!on) setLock(false);
   }
 
   function stopBuild() {
@@ -383,11 +402,23 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits, laye
   resetBtn.addEventListener('click', reset);
   layersBtn.addEventListener('click', () => toggleLayers());
   hiddenBtn.addEventListener('click', () => toggleHidden());
+  lockBtn.addEventListener('click', () => toggleLock());
 
   function toggleLayers() {
     if (!active || layersBtn.disabled) return;
     setLayers(!layers);
     stage.setShapes(shapes());
+  }
+
+  function setLock(on) {
+    locked = on;
+    lockBtn.setAttribute('aria-pressed', String(on));
+    stage.lockHidden(on);
+  }
+
+  function toggleLock() {
+    if (!active || !hidden) return;
+    setLock(!locked);
   }
 
   function toggleHidden() {
@@ -416,6 +447,7 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits, laye
       if (building) stage.cancelBuild();
       toggleLayerMenu(false);
       setChisel(false);
+      setLock(false); // other modes' hidden cubes follow the view
       active = false;
       stopBuild();
       showAll(false);
@@ -434,7 +466,7 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits, laye
     onDraw() {
       if (active) paintChisel();
     },
-    keys: { ' ': build, l: toggleLayers, x: toggleHidden, r: randomBox, k: toggleChisel, z: undo },
+    keys: { ' ': build, l: toggleLayers, x: toggleHidden, X: toggleLock, h: toggleHide, r: randomBox, k: toggleChisel, z: undo },
     setUnits: lines.setUnits,
   };
 }

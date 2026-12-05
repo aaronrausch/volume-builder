@@ -196,6 +196,12 @@ p { margin: 0; }
     linear-gradient(90deg, color-mix(in srgb, var(--grid-line) 55%, transparent) var(--hair), transparent var(--hair)) 0 0 / var(--cell) 100%,
     linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
 }
+/* A square of a whole number of pixels: the browser rounds each layer's tile
+   on its own, so with a fraction (29.3 px, say) the strong lines drifted off
+   the fine ones a little more every square, across the screen */
+@supports (width: round(1px, 1px)) {
+  :root[data-bg="grid"] .backdrop { --cell: round(calc(36 * var(--u)), 1px); }
+}
 
 /* The 3D picture covers the whole window behind the panels, so its glow is never cut off */
 .stage-canvas { position: fixed; inset: 0; pointer-events: none; }
@@ -400,6 +406,12 @@ html:not(.ready) .stage-canvas { opacity: 0; }
   border-bottom-left-radius: 0;
 }
 .more .layer-ico { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+/* Hidden cubes' lock: open while the hidden cubes follow the view, shut while
+   they stay put */
+.more.lock svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.more.lock .shut, .more.lock[aria-pressed="true"] .open { display: none; }
+.more.lock[aria-pressed="true"] .shut { display: inline; }
+.more.lock[aria-pressed="true"] rect { fill: currentColor; fill-opacity: 0.25; }
 .row > .split {
   transition: flex-grow var(--t-small) var(--ease), margin var(--t-small) var(--ease), opacity var(--t-ui) var(--ease);
 }
@@ -964,6 +976,12 @@ html:not(.ready) .stage-canvas { opacity: 0; }
 }
 .dim { color: var(--side, var(--text)); }
 .dim-line { stroke: currentColor; stroke-opacity: 0.6; stroke-width: max(1px, calc(1.5 * var(--u))); fill: none; }
+/* Settings: thinner or thicker label lines */
+:root[data-label-lines="thin"] .dim-line { stroke-width: max(1px, calc(1 * var(--u))); stroke-opacity: 0.5; }
+:root[data-label-lines="thick"] .dim-line { stroke-width: max(2px, calc(3.5 * var(--u))); stroke-opacity: 0.8; }
+/* Lines only: the class sees each side's line, and counts it for themselves
+   (a "?" still shows) */
+:root[data-labels="lines"] .stage-overlay .dim-text:not(.is-q) { visibility: hidden; }
 .dim-text { font-size: var(--fs-dim); font-weight: 400; fill: var(--muted); }
 .dim-text .n { fill: currentColor; font-weight: 600; }
 .stage-arrow { color: var(--side, var(--highlight)); }
@@ -1167,7 +1185,7 @@ kbd svg {
   color: var(--faint);
 }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: calc(24 * var(--u)); }
-.set-row .seg { width: calc(220 * var(--u)); }
+.set-row .seg { width: calc(290 * var(--u)); }
 .set-block { display: flex; flex-direction: column; gap: calc(10 * var(--u)); }
 .set-label { font-size: var(--fs-label); color: var(--muted); }
 .set-hint { font-size: var(--fs-small); color: var(--muted); max-width: calc(250 * var(--u)); }

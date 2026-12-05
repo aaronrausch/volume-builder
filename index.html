@@ -94,7 +94,12 @@
               <button class="btn more" data-action="layer-menu" aria-label="Which way the layers go" title="Which way the layers go" aria-haspopup="menu" aria-expanded="false"></button>
               <div class="popover layer-menu" role="menu" aria-label="Layers" hidden></div>
             </div>
-            <button class="btn" data-toggle="hidden" aria-pressed="false">Hidden cubes</button>
+            <div class="split" data-hidden-split>
+              <button class="btn" data-toggle="hidden" aria-pressed="false">Hidden cubes</button>
+              <button class="btn more lock" data-toggle="hidden-lock" aria-pressed="false" aria-label="Keep these cubes hidden while the box turns" title="Keep these cubes hidden while the box turns (Shift+X)" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path class="shut" d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/><path class="open" d="M8.5 11V8a3.5 3.5 0 0 1 6.8-1.2"/></svg>
+              </button>
+            </div>
           </div>
           <div class="row">
             <button class="btn" data-toggle="chisel" aria-pressed="false" title="Chisel (K): click a cube to take it out, or drag across cubes">Chisel</button>
@@ -104,6 +109,14 @@
             <button class="btn fixed icon-only" data-action="restore" aria-label="Put every cube back" title="Put every cube back" disabled>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7z"/><path d="M4.5 7.7L12 12l7.5-4.3M12 12v8.5"/></svg>
             </button>
+          </div>
+          <div class="field">
+            <span class="field-label">Hide</span>
+            <div class="seg" data-seg="hide" role="radiogroup" aria-label="Hide" title="Hide (H)">
+              <button role="radio" data-value="none">Nothing</button>
+              <button role="radio" data-value="volume">Volume</button>
+              <button role="radio" data-value="all">All</button>
+            </div>
           </div>
         </div>
       </section>
@@ -164,6 +177,13 @@
               </select>
             </label>
             <button class="btn" data-action="random" title="New shape (R)">New shape</button>
+          </div>
+          <div class="field">
+            <span class="field-label">Hide</span>
+            <div class="seg" data-seg="hide" role="radiogroup" aria-label="Hide" title="Hide (H)">
+              <button role="radio" data-value="total">Total only</button>
+              <button role="radio" data-value="all">Everything</button>
+            </div>
           </div>
           <div class="field timer-field">
             <span class="field-label">Timer</span>
@@ -370,9 +390,9 @@
     <dl class="keys">
       <div><dt><kbd class="wide">Space</kbd></dt><dd>Build, Reveal or Check</dd></div>
       <div><dt><kbd>P</kbd></dt><dd>Pause or play</dd></div>
-      <div><dt><kbd>H</kbd></dt><dd>Hide or show numbers</dd></div>
+      <div><dt><kbd>H</kbd></dt><dd>Hide or show the answer</dd></div>
       <div><dt><kbd>L</kbd></dt><dd>Separate layers, or Split</dd></div>
-      <div><dt><kbd>X</kbd></dt><dd>Hidden cubes</dd></div>
+      <div><dt><kbd>X</kbd></dt><dd>Hidden cubes (Shift locks them)</dd></div>
       <div><dt><kbd>K</kbd></dt><dd>Chisel</dd></div>
       <div><dt><kbd>Z</kbd></dt><dd>Put back the last cut</dd></div>
       <div><dt><kbd>S</kbd></dt><dd>Auto or Solid</dd></div>
@@ -432,7 +452,16 @@
             <span class="set-label">Side labels on the box</span>
             <div class="seg" data-seg="show-labels" role="radiogroup" aria-label="Side labels on the box">
               <button role="radio" data-value="on">Show</button>
+              <button role="radio" data-value="lines" title="The lines, without the numbers">Lines only</button>
               <button role="radio" data-value="off">Hide</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">Label lines</span>
+            <div class="seg" data-seg="label-lines" role="radiogroup" aria-label="Label lines">
+              <button role="radio" data-value="thin">Thin</button>
+              <button role="radio" data-value="medium">Medium</button>
+              <button role="radio" data-value="thick">Thick</button>
             </div>
           </div>
           <div class="set-row">

@@ -46,6 +46,10 @@ const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 const RADIUS = 1000; // camera distance; an orthographic camera only needs it out of the way
 const NS = 'http://www.w3.org/2000/svg';
+// Side labels: the gap between a dimension line and its number, and how much
+// better (in px at 1920 wide) another edge must be before a label moves there
+const LABEL_PAD = 22;
+const LABEL_STICK = 14;
 
 function svg(tag, attrs = {}, ...children) {
   const node = document.createElementNS(NS, tag);
@@ -172,19 +176,33 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     dirty = true;
   }
 
+  // Zoom by hand from far out to well past the columns on each side (the 3D
+  // picture runs behind them). It used to stop at the edge of the stage.
   function setZoomLimits() {
-    const b = goalBounds();
-    const diag = b ? b.max.distanceTo(b.min) : 1;
-    const room = 2 * Math.min(layout.cx, layout.W - layout.cx, layout.cy, layout.H - layout.cy);
-    const max = Math.max(fitZoom, Math.min(fitZoom * ZOOM.max, room / diag));
     zoomLimits.min = Math.min(fitZoom * ZOOM.min, view.zoom);
-    zoomLimits.max = Math.max(max, view.zoom);
+    zoomLimits.max = Math.max(fitZoom * ZOOM.max, view.zoom);
+  }
+  // The wheel's zoom eases toward where the wheel has sent it, so steps from
+  // a mouse wheel glide; a pinch follows the fingers exactly
+  let zoomGoal = null;
+  function easeZoom(dt) {
+    if (zoomGoal === null) return;
+    const k = reducedMotion() ? 1 : 1 - Math.exp(-dt / 60);
+    const next = Math.exp(Math.log(view.zoom) + (Math.log(zoomGoal) - Math.log(view.zoom)) * k);
+    if (Math.abs(next / zoomGoal - 1) < 0.002) {
+      view.zoom = zoomGoal;
+      zoomGoal = null;
+    } else {
+      view.zoom = next;
+    }
+    applyView();
   }
 
   // Eases the camera to next ({ q, zoom, target }; any left out stay).
   // ms: how long the move takes. A re-fit after a shape change passes the
   // shape's own duration, so the box and the camera move in step.
   function moveCamera(next, animate = true, ms = DURATION.camera) {
+    zoomGoal = null;
     camTween?.cancel();
     camTween = null;
     turner.stop();
@@ -239,8 +257,14 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       view.q.normalize();
       applyView();
     },
-    onZoom(factor) {
-      view.zoom = Math.min(zoomLimits.max, Math.max(zoomLimits.min, view.zoom * factor));
+    onZoom(factor, smooth = false) {
+      const clampZoom = (z) => Math.min(zoomLimits.max, Math.max(zoomLimits.min, z));
+      if (smooth) {
+        zoomGoal = clampZoom((zoomGoal ?? view.zoom) * factor);
+        return;
+      }
+      zoomGoal = null;
+      view.zoom = clampZoom(view.zoom * factor);
       applyView();
     },
   });
@@ -331,10 +355,18 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   // viewer could see are hidden; as the box turns, the set eases to match.
   const FACE_ON = 0.1; // closer to face-on than this (about 6°), that side can't be seen
   let viewSigns = [1, 1, 1];
+  // Locked: the hidden cubes stay the ones hidden when it was locked, so the
+  // box can turn to show them from another side
+  let hiddenLocked = false;
+  function lockHidden(on) {
+    hiddenLocked = on;
+    if (!on) updateViewSigns();
+  }
   let onHidden = () => {};
   const towardNow = new THREE.Vector3();
   function tellHidden() { onHidden(); }
   function updateViewSigns() {
+    if (hiddenLocked) return;
     towardNow.set(0, 0, 1).applyQuaternion(view.q);
     const next = towardNow.toArray().map((c) => (Math.abs(c) < FACE_ON ? 0 : Math.sign(c)));
     if (same(next, viewSigns)) return;
@@ -441,10 +473,12 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       const t2 = svg('polyline', { class: 'dim-line' });
       const num = svg('tspan', { class: 'n' });
       const unit = svg('tspan');
-      const text = svg('text', { class: 'dim-text', 'dominant-baseline': 'middle' }, num, unit);
+      const text = svg('text', { class: 'dim-text', 'text-anchor': 'middle' }, num, unit);
       const g = svg('g', { class: `dim ${kind}` }, line, t1, t2, text);
       group.append(g);
-      return { g, line, t1, t2, text, num, unit };
+      // shown: the edge it sits on (two signs); want: the edge it's heading
+      // for; f: how far faded in; out: which side of its line the number sits
+      return { g, line, t1, t2, text, num, unit, shown: null, want: null, f: 1, out: 1, w: 0, wKey: '' };
     });
     const tagRect = svg('rect');
     const tagText = svg('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central' });
@@ -465,9 +499,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       goal: { at: [0, 0, 0], size: [0, 0, 0] },
       shown: { at: [0, 0, 0], size: [0, 0, 0] },
       fade: 0, fadeTween: null, shownTween: null, removing: false,
-      // Which edges carry the labels (−1 or 1 for each choice), eased as the view turns
-      sel: { len: 1, lenY: -1, wid: 1, widY: -1, hx: -1, hz: 1 },
-      vis: [1, 1, 1],
+      vis: [1, 1, 1], // which face of each pair the viewer sees, for the side labels
     };
     styleItem(item);
     return item;
@@ -533,6 +565,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     item.dims.forEach((d, i) => {
       const value = item.labels?.[i];
       if (value == null) return;
+      d.text.classList.toggle('is-q', value === '?');
       if (value === '?') {
         d.num.textContent = '?';
         d.unit.textContent = '';
@@ -1212,6 +1245,22 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     return true;
   }
 
+  // A side label's width on screen, measured again only when its text or the
+  // window size changes (and once the font has loaded)
+  let fontGen = 0;
+  document.fonts?.ready.then(() => { fontGen++; dirty = true; });
+  function textWidth(d) {
+    const key = `${d.text.textContent}|${layout.u}|${fontGen}`;
+    if (d.wKey !== key) {
+      const w = d.text.getComputedTextLength();
+      if (w > 0) {
+        d.w = w;
+        d.wKey = key;
+      }
+    }
+    return d.w;
+  }
+
   let lastOverlay = 0;
   function drawOverlay(now) {
     camera.updateMatrixWorld();
@@ -1263,65 +1312,91 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       // two outline edges along each side, a length or width label takes the
       // one lower on screen and the height label the one further left, so
       // they stay put in the usual views and still find room upside-down.
-      const sel = item.sel;
-      const vis = item.vis; // which face of each pair the viewer sees: 1 the far-side face (right, top, front), -1 the near one
+      // A label changes edge only once the other is clearly better (no
+      // flicker at a tie), and then it fades out and back in at the new edge:
+      // it never slides across the box or jumps.
+      const vis = item.vis; // 1 if the viewer sees the right, top or front face, −1 the other
       for (let i = 0; i < 3; i++) if (Math.abs(toward[i]) > 1e-3) vis[i] = Math.sign(toward[i]);
       const side = (s, lo, len) => lo + ((s + 1) / 2) * len;
       const [x0, y0, z0] = at;
       const [l, w, h] = size;
       const [sx, sy, sz] = vis;
-      const mid = (x, y, z) => toScreen(side(x, x0, l), side(y, y0, h), side(z, z0, w));
-      // Length edges run along x: pick y and z. Width edges along z: x and y. Height edges along y: x and z.
-      const lenLow = mid(0, -sy, sz)[1] >= mid(0, sy, -sz)[1];
-      const widLow = mid(sx, -sy, 0)[1] >= mid(-sx, sy, 0)[1];
-      const hLeft = mid(-sx, 0, sz)[0] <= mid(sx, 0, -sz)[0];
-      const want = {
-        lenY: lenLow ? -sy : sy, len: lenLow ? sz : -sz,
-        wid: widLow ? sx : -sx, widY: widLow ? -sy : sy,
-        hx: hLeft ? -sx : sx, hz: hLeft ? sz : -sz,
-      };
-      for (const key of Object.keys(sel)) {
-        sel[key] += (want[key] - sel[key]) * glide;
-        if (Math.abs(want[key] - sel[key]) > 0.002) busy = true;
-        else sel[key] = want[key];
-      }
-      const edges = [
-        [[x0, side(sel.lenY, y0, h), side(sel.len, z0, w)], [x0 + l, side(sel.lenY, y0, h), side(sel.len, z0, w)]],
-        [[side(sel.wid, x0, l), side(sel.widY, y0, h), z0], [side(sel.wid, x0, l), side(sel.widY, y0, h), z0 + w]],
-        [[side(sel.hx, x0, l), y0, side(sel.hz, z0, w)], [side(sel.hx, x0, l), y0 + h, side(sel.hz, z0, w)]],
+      // Each side's edge from two signs: length edges pick y and z, width
+      // edges x and y, height edges x and z
+      const ends = [
+        ([a, b]) => [[x0, side(a, y0, h), side(b, z0, w)], [x0 + l, side(a, y0, h), side(b, z0, w)]],
+        ([a, b]) => [[side(a, x0, l), side(b, y0, h), z0], [side(a, x0, l), side(b, y0, h), z0 + w]],
+        ([a, b]) => [[side(a, x0, l), y0, side(b, z0, w)], [side(a, x0, l), y0 + h, side(b, z0, w)]],
       ];
-      const off = 26 * u;
+      const choices = [[[-sy, sz], [sy, -sz]], [[sx, -sy], [-sx, sy]], [[-sx, sz], [sx, -sz]]];
+      const score = (i, signs) => {
+        const [p, q] = ends[i](signs);
+        const m = toScreen((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2);
+        return i === 2 ? -m[0] : m[1]; // lower on screen, or further left
+      };
+      const sameEdge = (a, b) => Boolean(a) && a[0] === b[0] && a[1] === b[1];
+      const off = 26 * u;          // the dimension line's distance from the box
+      const pad = LABEL_PAD * u;   // the number's distance from its line
+      const fs = 30 * u;           // --fs-dim
       item.dims.forEach((d, i) => {
+        const [c0, c1] = choices[i];
+        const s0 = score(i, c0);
+        const s1 = score(i, c1);
+        const stick = LABEL_STICK * u;
+        let best = s0 >= s1 ? c0 : c1;
+        if (sameEdge(d.want, c0) && s0 > s1 - stick) best = c0;
+        else if (sameEdge(d.want, c1) && s1 > s0 - stick) best = c1;
+        d.want = best;
+        if (!d.shown || reducedMotion()) {
+          d.shown = best;
+          d.f = 1;
+        } else if (!sameEdge(d.shown, best)) {
+          d.f = Math.max(0, d.f - dt / DURATION.ui);
+          if (d.f === 0) d.shown = best;
+          busy = true;
+        } else if (d.f < 1) {
+          d.f = Math.min(1, d.f + dt / DURATION.ui);
+          busy = true;
+        }
+
         const value = item.labels?.[i];
         if (value == null) {
           d.g.style.opacity = '0';
           return;
         }
-        const a = toScreen(...edges[i][0]);
-        const b = toScreen(...edges[i][1]);
+        const [p, q] = ends[i](d.shown);
+        const a = toScreen(...p);
+        const b = toScreen(...q);
         const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
         let n = len > 1e-3 ? [-(b[1] - a[1]) / len, (b[0] - a[0]) / len] : [0, 1];
         const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        if (n[0] * (mid[0] - center[0]) + n[1] * (mid[1] - center[1]) < 0) n = [-n[0], -n[1]];
+        // Away from the box; kept as it was while the edge is end-on
+        const away = n[0] * (mid[0] - center[0]) + n[1] * (mid[1] - center[1]);
+        if (Math.abs(away) > 2 * u) d.out = Math.sign(away);
+        n = [n[0] * d.out, n[1] * d.out];
         const A = [a[0] + n[0] * off, a[1] + n[1] * off];
         const B = [b[0] + n[0] * off, b[1] + n[1] * off];
         const tick = 8 * u;
         d.line.setAttribute('points', `${fmt(A)} ${fmt(B)}`);
         d.t1.setAttribute('points', `${fmt([A[0] - n[0] * tick, A[1] - n[1] * tick])} ${fmt([A[0] + n[0] * tick, A[1] + n[1] * tick])}`);
         d.t2.setAttribute('points', `${fmt([B[0] - n[0] * tick, B[1] - n[1] * tick])} ${fmt([B[0] + n[0] * tick, B[1] + n[1] * tick])}`);
-        const anchor = n[0] > 0.42 ? 'start' : n[0] < -0.42 ? 'end' : 'middle';
-        const gap = anchor === 'middle' ? 34 * u : 16 * u;
-        d.text.setAttribute('x', (mid[0] + n[0] * (off + gap)).toFixed(1));
-        d.text.setAttribute('y', (mid[1] + n[1] * (off + gap)).toFixed(1));
-        d.text.setAttribute('text-anchor', anchor);
-        d.g.style.opacity = String(clamp01((len - 18 * u) / (30 * u)) * item.fade);
+        // The number sits beyond its line, centered on the line's middle, as
+        // far out as its own size needs: its nearest edge is always 'pad'
+        // from the line. This changes smoothly as the box turns (a label used
+        // to snap between centered and left or right aligned).
+        const tw = textWidth(d);
+        const th = 0.7 * fs; // digits, from the baseline to their tops
+        const reach = off + pad + Math.abs(n[0]) * tw / 2 + Math.abs(n[1]) * th / 2;
+        d.text.setAttribute('x', (mid[0] + n[0] * reach).toFixed(1));
+        d.text.setAttribute('y', (mid[1] + n[1] * reach + th / 2).toFixed(1));
+        d.g.style.opacity = String(clamp01((len - 18 * u) / (30 * u)) * item.fade * d.f);
       });
 
       placed.push({ item, hull: hull(pts), center, minX, maxX, minY, maxY });
     }
 
     if (placeTags(placed, glide)) busy = true;
-    drawArrow();
+    drawArrow(placed, toward);
     return busy;
   }
 
@@ -1381,35 +1456,65 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   const arrowGroup = svg('g', { class: 'stage-arrow' }, arrowShaft, arrowTip);
   const arrowQ = svg('text', { class: 'stage-q', 'dominant-baseline': 'middle', 'text-anchor': 'middle' }, '?');
   overlay.append(arrowGroup, arrowQ);
-  function drawArrow() {
-    let visible = false;
+  // How far a ray from p along d (screen px) runs before it leaves a convex
+  // outline; 0 if it never crosses it
+  function exitDistance(p, d, poly) {
+    let far = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      const e = [b[0] - a[0], b[1] - a[1]];
+      const den = e[0] * d[1] - e[1] * d[0];
+      if (Math.abs(den) < 1e-9) continue;
+      const ap = [a[0] - p[0], a[1] - p[1]];
+      const t = (e[0] * ap[1] - e[1] * ap[0]) / den;     // along the ray
+      const s = (d[0] * ap[1] - d[1] * ap[0]) / den;     // along the edge
+      if (t > 0 && s >= -1e-6 && s <= 1 + 1e-6) far = Math.max(far, t);
+    }
+    return far;
+  }
+
+  // Missing side's arrow: from the slice, along the missing side, and always
+  // well past the box's outline, so the box never hides it. It fades out
+  // when it points almost straight at the class (it can't show a way then).
+  function drawArrow(placed = [], toward = [0, 0, 1]) {
+    let fade = 0;
     if (arrow && items.size) {
       const { at, dir } = arrow;
       const p0 = toScreen(...at);
       const p1 = toScreen(at[0] + dir[0], at[1] + dir[1], at[2] + dir[2]);
       const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
-      if (len > 1e-3) {
-        visible = true;
+      const dLen = Math.hypot(...dir) || 1;
+      const along = (dir[0] * toward[0] + dir[1] * toward[1] + dir[2] * toward[2]) / dLen;
+      const sideways = Math.sqrt(Math.max(0, 1 - along * along)); // 0 when it points at the class
+      fade = clamp01((sideways - 0.05) / 0.1); // gone only within about 3° of pointing at the class
+      if (len > 1e-3 && fade > 0) {
         // In the missing side's color: length, width or height
         const kind = dir[0] ? 'len' : dir[2] ? 'wid' : 'hgt';
         arrowGroup.setAttribute('class', `stage-arrow ${kind}`);
         arrowQ.setAttribute('class', `stage-q ${kind}`);
         const { u } = layout;
         const d = [(p1[0] - p0[0]) / len, (p1[1] - p0[1]) / len];
-        const L = 130 * u;
+        // Where the arrow leaves the shape on screen, then 110 px beyond it at least
+        const out = Math.max(0, ...placed.map((box) => exitDistance(p0, d, box.hull)));
+        const L = Math.max(130 * u, out + 110 * u);
         const head = 14 * u;
         const e = [p0[0] + d[0] * L, p0[1] + d[1] * L];
         const back = [e[0] - d[0] * head, e[1] - d[1] * head];
         const nrm = [-d[1], d[0]];
         arrowShaft.setAttribute('points', `${fmt(p0)} ${fmt(e)}`);
         arrowTip.setAttribute('points', `${fmt([back[0] + nrm[0] * head, back[1] + nrm[1] * head])} ${fmt(e)} ${fmt([back[0] - nrm[0] * head, back[1] - nrm[1] * head])}`);
-        const s = nrm[0] >= 0 ? 1 : -1; // put the "?" to the right of the arrow
-        arrowQ.setAttribute('x', (p0[0] + d[0] * L * 0.55 + nrm[0] * s * 44 * u).toFixed(1));
-        arrowQ.setAttribute('y', (p0[1] + d[1] * L * 0.55 + nrm[1] * s * 44 * u).toFixed(1));
+        // The "?" beside the part outside the box, to the right of the arrow
+        const s = nrm[0] >= 0 ? 1 : -1;
+        const at2 = Math.max(L * 0.55, out + (L - out) * 0.5);
+        arrowQ.setAttribute('x', (p0[0] + d[0] * at2 + nrm[0] * s * 44 * u).toFixed(1));
+        arrowQ.setAttribute('y', (p0[1] + d[1] * at2 + nrm[1] * s * 44 * u).toFixed(1));
+      } else {
+        fade = 0;
       }
     }
-    arrowGroup.style.opacity = visible ? '1' : '0';
-    arrowQ.style.opacity = visible ? '1' : '0';
+    arrowGroup.style.opacity = String(fade);
+    arrowQ.style.opacity = String(fade);
   }
 
   // ---------- Frame loop ----------
@@ -1420,6 +1525,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     lastFrame = now;
     if (!started) return;
     turner.update(dt); // a flick still turning
+    easeZoom(dt);
     const moved = turned;
     turned = false;
     if (moved) {
@@ -1478,6 +1584,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     get style() { return style; },
     // Hidden cubes from the viewer's side: { present, hidden }; fn() runs when they change
     hiddenCounts,
+    lockHidden,
     onHidden(fn) { onHidden = fn; },
     // The chisel: the cube under a page point, lighting cubes up, and
     // fn(pointerdown event) → true to keep a press from turning the box

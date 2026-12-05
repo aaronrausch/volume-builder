@@ -13,7 +13,8 @@ Drafted 2026-12-04 from `SPEC.md`. `SPEC.md` stays the source of truth; this fil
 | Readability redesign | Done 2026-12-05, after you tried Phase 4 |
 | 5. Finish | Done 2026-12-05 |
 | 6. Put it online | Done 2026-12-05: [aaronrausch.github.io/volume-builder](https://aaronrausch.github.io/volume-builder/) |
-| 7. Your list after trying it online | Done 2026-12-05 (local; goes online with your OK). Notes at the end |
+| 7. Your list after trying it online | Done 2026-12-05, online |
+| 8. Labels, Hide, lock, zoom | Done 2026-12-05 (local; goes online with your OK). Notes at the end |
 
 **Redesign (2026-12-04).** You found the first layout awful: buttons out of line, huge clunky text, and the picture stuck on the left. It isn't beautiful or elegant. Following your concept art, the 3D picture is now centered, with a narrow column of controls on the left and the equations on the right. Text is small and quiet, and the look is dark and glowing. SPEC §1, §2, §3.4, §4, §5 and §10 now describe this. Dark is the default. The light "paper" version stays behind `?theme=light`.
 
@@ -251,3 +252,23 @@ What you asked for, and what changed (SPEC has the details, each with a dated no
   - Labels: no step at all while sides change by one; layers fade back one at a time; drag and Level as in Phase 6; a side changed mid-build ends clean.
 - By hand in headless Chrome, with screenshots: the composer (tabs, + C, cut-outs, Split, Remove C, Random shape), composite Predict and Missing side with cut-outs and Big, the layer menu (Side reads "Base: 3 × 3 = 9", "Layers: 9 × 4"), the chisel (single clicks, block drags, undo, put back; "4 × 3 × 3 − 7 = 29", Seen 21 / Hidden 8), live hidden cubes from Front (Seen 12 / Hidden 24) and after turning, stripes in light, and the Help page in dark and light.
 - `?debug` exposes the stage as `window.stage` for these checks.
+
+## Phase 8: labels, Hide, the hidden-cube lock and zoom (2026-12-05)
+
+1. **Jumping side labels:** a one-degree turn could make a label jump half its width (it snapped between centered and left or right aligned), and while changing edge it slid across the box and flipped sides of its line (up to 128 px in one frame). Now the number sits centered beyond its line, as far out as its size needs, and changes edge only when the other is clearly better, with a quick fade. More room between line and number (22 px at 1920).
+2. **Lines only and line thickness** in Settings (In class).
+3. **Hidden cubes:** a lock (padlock button, Shift+X) keeps the hidden cubes while the box turns. The stripes are gone.
+4. **Hide in Build** (Nothing, Volume, All; key H) and **Hide in Composite Predict** (Total only, Everything; key H). A hidden answer card stays dashed.
+5. **Missing side's arrow** always runs past the box's outline, and fades only when it points straight at the class.
+6. **Graph paper:** the square is a whole number of pixels, so the two grids never drift apart.
+7. **Zoom:** 0.2× to 5× of the fitted size (into the columns), about 1.4× a wheel notch, eased; a pinch follows the fingers.
+
+**How it was checked** (one short pass this time, about a minute in all, as you asked):
+- Turning the box a few pixels at a time: the largest extra label move in a step is 1.5 px (it was 128). Labels on a side change glide with no overshoot.
+- Lock: Seen 24 / Hidden 12 stay put through a long drag; turning Hidden cubes off unlocks and disables it.
+- Hide: Volume shows "?" in the card and "12 × 3 = ?"; All after a Fast build leaves the card "?" with "l × w × h"; H brings back 36. Composite Predict's Everything leaves only the "?" total.
+- Graph paper at 1366 × 768: squares of 26 and 130 px.
+- Zoom: one wheel notch eases from 103 to 139 over about six frames; the limits reach 514 and 21 (from 103).
+- Arrow seen from nearly above: it leaves the slice and the box; fully shown.
+- `node --test`: 45 pass. Screenshots of each at 1920 × 1080; no console errors.
+

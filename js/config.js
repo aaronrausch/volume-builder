@@ -77,8 +77,9 @@ export const CUBE_GAP = 0.07;   // thin gap between cubes, as a fraction of one 
 // is tighter. With its side labels, that's about 70% of the stage. Its center sits
 // this far down the stage, leaving room for the view buttons underneath.
 export const FIT = { width: 0.6, height: 0.56, centerY: 0.47 };
-// Zoom limits, as multiples of the fitted zoom
-export const ZOOM = { min: 0.45, max: 1.6 };
+// Zoom limits, as multiples of the fitted zoom: in far enough to fill the
+// window, behind the columns, and out to a small box
+export const ZOOM = { min: 0.2, max: 5 };
 // The textbook view: turned toward the right side and tilted down to show the top (degrees)
 export const START_VIEW = { turn: 35, tilt: 28 };
 

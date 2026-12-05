@@ -269,6 +269,7 @@ export function createReadout(root, getUnits) {
   const words = [];           // [span, (values, units) => text]
   let values = {};
   let masked = false;
+  let veiled = new Set(); // numbers that read "?" on their own (Build's Hide)
 
   const fit = () => root.querySelectorAll(FIT_LINES).forEach(fitWidth);
 
@@ -293,13 +294,14 @@ export function createReadout(root, getUnits) {
   }
 
   function paint(name, value) {
-    const text = masked ? '?' : formatNumber(Math.round(value));
+    const text = masked || veiled.has(name) ? '?' : formatNumber(Math.round(value));
     for (const el of counters.get(name)) el.textContent = text;
   }
 
   function paintWords() {
     const units = getUnits();
-    for (const [el, text] of words) el.textContent = text(masked ? {} : values, units);
+    const open = Object.fromEntries(Object.entries(values).filter(([name]) => !veiled.has(name)));
+    for (const [el, text] of words) el.textContent = text(masked ? {} : open, units);
   }
 
   function set(next, animate = false) {
@@ -309,7 +311,7 @@ export function createReadout(root, getUnits) {
       tweens.get(name)?.cancel();
       const from = shown.get(name) ?? value;
       shown.set(name, value);
-      if (!animate || masked || from === value) {
+      if (!animate || masked || veiled.has(name) || from === value) {
         paint(name, value);
         continue;
       }
@@ -324,6 +326,17 @@ export function createReadout(root, getUnits) {
 
   function mask(on) {
     masked = on;
+    for (const name of counters.keys()) {
+      tweens.get(name)?.cancel();
+      paint(name, shown.get(name) ?? 0);
+    }
+    paintWords();
+    fit();
+  }
+
+  // These numbers read "?" (and the rest their values), whatever else happens
+  function veil(names) {
+    veiled = new Set(names);
     for (const name of counters.keys()) {
       tweens.get(name)?.cancel();
       paint(name, shown.get(name) ?? 0);
@@ -350,7 +363,7 @@ export function createReadout(root, getUnits) {
   }
 
   return {
-    num, side, word, step, set, mask, show, fit,
+    num, side, word, step, set, mask, veil, show, fit,
     refresh() { paintWords(); fit(); },
     get values() { return values; },
   };
@@ -451,9 +464,12 @@ export function createVolumeLines(out, getUnits, { ask = null } = {}) {
     kind: 'answer is-off',
   });
   answer.querySelector('.card-work').classList.add('stack');
+  // Build's Hide: 'none', 'volume' (the volume and the layers' total read
+  // "?") or 'all' (that, and the working folds away: only l × w × h shows)
+  let hide = 'none';
   const numbersOn = (on) => {
-    r.show(['vwork'], on);
-    r.show(['formula'], !on);
+    r.show(['vwork'], on && hide !== 'all');
+    r.show(['formula'], !on || hide === 'all');
   };
   const baseSides = [r.side('b1', 0), r.side('b2', 1)];
   const count = r.side('k', 2);
@@ -465,6 +481,8 @@ export function createVolumeLines(out, getUnits, { ask = null } = {}) {
       r.step(workRow(r.word((v) => plural(v.k, 'Layer', 'Layers')), r.num('B'), ' × ', count, ' = ', r.num('Vk')), 'layers')),
   );
   const STEPS = ['base', 'layers'];
+  // Steps show only while Hide leaves the working out
+  const steps = (names, on = true) => r.show(names, on && hide !== 'all');
   let axis = 2;
   let faces = [0, 1]; // the base's two sides
   const valuesFor = (size, k = size[axis]) => {
@@ -486,15 +504,25 @@ export function createVolumeLines(out, getUnits, { ask = null } = {}) {
     box = next;
     r.mask(false);
     r.set(valuesFor(box), animate);
-    r.show(STEPS, taken === 0);
+    steps(STEPS, taken === 0);
     numbersOn(true);
-    answer.classList.remove('is-off');
+    answer.classList.toggle('is-off', hide !== 'none'); // a hidden answer stays an empty, dashed card
   }
 
   return {
     readout: r,
     answer,
     showAll,
+    // Build's Hide (see above); call showAll after, unless a build is running
+    setHide(next) {
+      hide = next;
+      r.veil(hide === 'none' ? [] : ['V', 'Vk']);
+      if (hide === 'all') {
+        r.show(STEPS, false);
+        numbersOn(false);
+      }
+    },
+    get hide() { return hide; },
     // How many cubes the chisel took out (Build); call showAll after
     setTaken(n) {
       taken = n;
@@ -533,19 +561,19 @@ export function createVolumeLines(out, getUnits, { ask = null } = {}) {
       } else if (event.type === 'base') {
         landed = v.B;
         r.set({ ...v, k: 1, Vk: v.B, V: v.B });
-        r.show(['base']);
+        steps(['base']);
       } else if (event.type === 'layer') {
         landed = v.B * event.k;
         r.set({ k: event.k, Vk: landed, V: landed }, true);
-        r.show(['layers']);
+        steps(['layers']);
       } else if (event.type === 'done') {
         r.set(v);
         const quiet = reducedMotion();
         const stagger = quiet ? 0 : 170;
-        r.show(['layers']);
+        steps(['layers']);
         timers.push(setTimeout(() => numbersOn(true), stagger));
         timers.push(setTimeout(() => {
-          answer.classList.remove('is-off');
+          answer.classList.toggle('is-off', hide !== 'none');
           onAnswer?.();
         }, stagger + (quiet ? 0 : 120)));
       } else if (event.type === 'cancel') {

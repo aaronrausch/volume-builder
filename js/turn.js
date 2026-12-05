@@ -9,7 +9,7 @@
 //   onTurn(spin, tip)            radians: spin for sideways movement (the
 //                                pointer moved right), tip for up and down
 //                                (the pointer moved down)
-//   onZoom(factor)               multiply the zoom by factor
+//   onZoom(factor, smooth)       multiply the zoom by factor (smooth: eased, for the wheel)
 //   grab(event)                  true to leave this press alone (it's the chisel's)
 
 import { reducedMotion } from './anim.js';
@@ -91,10 +91,10 @@ export function createTurnControls(element, { onStart, onTurn, onZoom, grab = ()
   element.addEventListener('wheel', (event) => {
     event.preventDefault();
     const lines = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
-    const delta = Math.max(-120, Math.min(120, event.deltaY * lines));
+    const delta = Math.max(-200, Math.min(200, event.deltaY * lines));
     onStart();
     flick = null;
-    onZoom(Math.exp(-delta * 0.0022));
+    onZoom(Math.exp(-delta * 0.0032), true); // eased: a mouse wheel's steps glide
   }, { passive: false });
 
   return {
