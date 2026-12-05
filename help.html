@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help · Volume Builder</title>
+<meta name="description" content="How Volume Builder works, and its keyboard shortcuts.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230E121B'/%3E%3Cpath d='M6 11l10-5 10 5-10 5z' fill='%239BE3F5'/%3E%3Cpath d='M6 11l10 5v11L6 22z' fill='%234A8FD0'/%3E%3Cpath d='M26 11l-10 5v11l10-5z' fill='%232F5C9E'/%3E%3Cpath d='M6 11l10-5 10 5v11l-10 5-10-5zM6 11l10 5 10-5M16 16v11' fill='none' stroke='%23DDF6FF' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/styles.css">
+<script>
+  // The same light or dark as the app
+  try {
+    const saved = JSON.parse(localStorage.getItem('volume-builder.settings') || '{}');
+    if (saved.theme === 'light' || saved.theme === 'dark') document.documentElement.dataset.theme = saved.theme;
+  } catch {}
+</script>
+<style>
+  /* A page to read: normal sizes, and it scrolls */
+  :root { --u: 1px; }
+  body { overflow: auto; line-height: 1.6; font-size: 17px; }
+  .help { max-width: 680px; margin: 0 auto; padding: 56px 24px 96px; }
+  .help-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 48px; }
+  .help-name { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 18px; }
+  .help-name svg { width: 32px; height: 32px; }
+  .help-back { height: 40px; display: inline-grid; place-items: center; text-decoration: none; }
+  h1 { font-size: 40px; line-height: 1.15; font-weight: 600; margin: 0 0 16px; letter-spacing: -0.01em; }
+  h2 { font-size: 24px; line-height: 1.25; font-weight: 600; margin: 56px 0 12px; }
+  p, li { color: var(--text); }
+  p { margin: 0 0 14px; }
+  .lead { font-size: 20px; color: var(--muted); }
+  strong { font-weight: 600; }
+  ul { padding-left: 22px; margin: 0 0 14px; }
+  li { margin-bottom: 6px; }
+  .mode { margin-bottom: 18px; }
+  .mode strong { display: inline-block; min-width: 0; }
+  .len { color: var(--len); } .wid { color: var(--wid); } .hgt { color: var(--hgt); }
+  .math { font-weight: 600; white-space: nowrap; }
+  a { color: inherit; text-underline-offset: 3px; }
+  .help kbd { min-width: 30px; height: 30px; padding: 0 8px; border-radius: 7px; font-size: 14px; }
+  .help kbd.wide { min-width: 70px; }
+  .help kbd svg { width: 13px; height: 13px; }
+  .shortcuts { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  .shortcuts td { padding: 9px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .shortcuts td:first-child { width: 150px; white-space: nowrap; }
+  .shortcuts td:first-child kbd + kbd { margin-left: 4px; }
+  .shortcuts .to { margin: 0 6px; color: var(--muted); font-size: 14px; }
+  .shortcuts td:last-child { color: var(--muted); }
+  .foot { margin-top: 64px; color: var(--muted); font-size: 15px; }
+</style>
+</head>
+<body>
+<main class="help">
+  <div class="help-top">
+    <div class="help-name">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0E121B"/><path d="M6 11l10-5 10 5-10 5z" fill="#9BE3F5"/><path d="M6 11l10 5v11L6 22z" fill="#4A8FD0"/><path d="M26 11l-10 5v11l10-5z" fill="#2F5C9E"/><path d="M6 11l10-5 10 5v11l-10 5-10-5zM6 11l10 5 10-5M16 16v11" fill="none" stroke="#DDF6FF" stroke-width="1.2" stroke-linejoin="round"/></svg>
+      Volume Builder
+    </div>
+    <a class="btn help-back" href="./">Open the app</a>
+  </div>
+
+  <h1>How it works</h1>
+  <p class="lead">Volume Builder fills a box with unit cubes, one layer at a time, so the class can see why volume is the base times the height.</p>
+  <p>It's made for a projector at the front of a room: big numbers, few words, and most things can be done from the keyboard. There's nothing to install and no account to make.</p>
+
+  <h2>Four ways to use it</h2>
+  <p class="mode"><strong>Build.</strong> Set the <span class="len">length</span>, <span class="wid">width</span> and <span class="hgt">height</span>, then press Build. The base fills in row by row, then the layers stack up, and the working on the right keeps pace: the base, the layers, then the volume. Random box picks a new box. Reset goes back to a single cube.</p>
+  <p class="mode"><strong>Predict.</strong> A box appears, already built. The class works out its volume first, then Reveal builds it again with the working. Hide can cover just the total, or every number, so the class has to count from the picture. There's a timer if you want one; it never gives the answer away by itself.</p>
+  <p class="mode"><strong>Hunt.</strong> Choose a volume, like 24. The class looks for every box that holds exactly that many cubes. Type in a student's box and press Check. A new box builds and goes on the shelf. A box already found, or the same box turned around, doesn't count twice.</p>
+  <p class="mode"><strong>Missing side.</strong> The volume and two sides are given, and the class finds the third. Reveal grows the box one slice at a time, counting by the size of each slice.</p>
+
+  <h2>Composite shapes</h2>
+  <p>The Composite button, next to the modes, works with Build, Predict and Missing side. A shape is two or three boxes joined together, or one box cut out of another.</p>
+  <p>In Build, you make the shape. Pick a box (A, B or C), set its size, and choose the side it joins and where along that side it sits. Split pulls the boxes apart so each one is easy to count. In Predict and Missing side, New shape deals one at random, at the difficulty you choose, and no box is ever tucked out of sight behind another.</p>
+
+  <h2>Looking around</h2>
+  <p>Drag the box to turn it. Sideways spins it like a turntable; up and down tips it toward you or away, all the way over if you like. Scroll or pinch to zoom. Start view, Top, Front and Side jump to those views, and Level stands the box back upright.</p>
+
+  <h2>Layers, hidden cubes and the chisel</h2>
+  <p><strong>Separate layers</strong> pulls the layers apart so they're easy to count. The small button beside it picks which way the layers go: Base (flat layers stacked up, the usual way), Side or Front. The build and the working follow, which is a nice way to show that any face can be the base.</p>
+  <p><strong>Hidden cubes</strong> turns the cubes you can see to glass and shows the ones you can't, striped. Turn the box and they change to match what you can see now.</p>
+  <p><strong>Chisel</strong>, in Build, takes cubes out. Click a cube to remove it, or drag from one cube to another to remove the whole block between them. A drag that starts off the box still turns it. Undo puts back the last cut, and the cube button puts every cube back. The volume counts what's left: <span class="math"><span class="len">4</span> × <span class="wid">3</span> × <span class="hgt">3</span> − 5 = 31</span>.</p>
+
+  <h2>Settings</h2>
+  <p>The gear in the top corner opens Settings.</p>
+  <ul>
+    <li>Light or dark, a background, and colors for the boxes. Some color sets give every layer its own color.</li>
+    <li>Your own colors: pick a color for any layer you like. The app fills in the rest with a gentle gradient between the ones you chose.</li>
+    <li>For class: show or hide the timer and the side labels, and turn the sounds on or off.</li>
+    <li>Reset settings puts everything back the way it started.</li>
+  </ul>
+  <p>Also on the main screen: units (cubic units, cm³, in³ or ft³), the speed of a build, and Auto or Solid. A box with any side longer than 12 always shows as a solid with a grid, since there would be too many cubes to count.</p>
+
+  <h2>Keyboard shortcuts</h2>
+  <table class="shortcuts">
+    <tbody>
+      <tr><td><kbd class="wide">Space</kbd></td><td>Build, Reveal or Check</td></tr>
+      <tr><td><kbd>1</kbd><span class="to">to</span><kbd>4</kbd></td><td>Build, Predict, Hunt, Missing side</td></tr>
+      <tr><td><kbd>J</kbd></td><td>Composite on or off</td></tr>
+      <tr><td><kbd>R</kbd></td><td>Random box or shape, or a new problem</td></tr>
+      <tr><td><kbd>P</kbd></td><td>Pause or play a build</td></tr>
+      <tr><td><kbd>L</kbd></td><td>Separate layers, or Split in Composite</td></tr>
+      <tr><td><kbd>X</kbd></td><td>Hidden cubes</td></tr>
+      <tr><td><kbd>K</kbd></td><td>Chisel</td></tr>
+      <tr><td><kbd>Z</kbd></td><td>Put back the last cut</td></tr>
+      <tr><td><kbd>H</kbd></td><td>Hide or show the numbers (Predict)</td></tr>
+      <tr><td><kbd>T</kbd></td><td>Start or stop the timer (Predict)</td></tr>
+      <tr><td><kbd>S</kbd></td><td>Auto or Solid</td></tr>
+      <tr><td><kbd aria-label="Left arrow">←</kbd><kbd aria-label="Right arrow">→</kbd></td><td>Turn</td></tr>
+      <tr><td><kbd aria-label="Up arrow">↑</kbd><kbd aria-label="Down arrow">↓</kbd></td><td>Tilt</td></tr>
+      <tr><td><kbd>U</kbd></td><td>Level</td></tr>
+      <tr><td><kbd>0</kbd></td><td>Start view</td></tr>
+      <tr><td><kbd>C</kbd></td><td>Next box colors (with Shift, the ones before)</td></tr>
+      <tr><td><kbd>D</kbd></td><td>Light or dark</td></tr>
+      <tr><td><kbd>M</kbd></td><td>Sound on or off</td></tr>
+      <tr><td><kbd>?</kbd></td><td>Show the shortcuts in the app</td></tr>
+      <tr><td><kbd class="wide">Esc</kbd></td><td>Close a menu or a sheet</td></tr>
+    </tbody>
+  </table>
+
+  <h2>A few tips</h2>
+  <ul>
+    <li>Slow speed gives the class time to count along as the cubes land.</li>
+    <li>In Predict, Hide everything for a counting challenge, then turn the box to find the cubes at the back.</li>
+    <li>Hidden cubes with the chisel makes a good puzzle: take a few cubes off the top and ask how many hidden cubes the class can see now.</li>
+  </ul>
+
+  <h2>Your privacy</h2>
+  <p>There are no accounts and no tracking. Your settings, like colors and units, are saved in this browser and nowhere else. Clearing the browser's data forgets them.</p>
+
+  <p class="foot"><a href="./">Back to Volume Builder</a></p>
+</main>
+</body>
+</html>
