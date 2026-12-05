@@ -12,7 +12,7 @@
 
 import * as THREE from 'three';
 import { GRID_MIN_PX, GRID_OPACITY, LAYERS_MAX } from './config.js';
-import { FACE_GLSL } from './shading.js';
+import { FACE_GLSL, STOPS, EDGE, SIDE_LO } from './shading.js';
 
 const vertexShader = /* glsl */ `
   attribute float aLayer;   // which slab, when drawn as layers
@@ -26,7 +26,7 @@ const vertexShader = /* glsl */ `
   varying vec3 vLo;
   varying vec3 vHi;
   varying vec3 vNormal;
-  varying float vT;
+  varying float vY;
 
   void main() {
     vec3 lo = uLo;
@@ -49,14 +49,16 @@ const vertexShader = /* glsl */ `
     vLo = lo;
     vHi = hi;
     vNormal = normal;
-    vT = clamp((uOffset.y + local.y) / uTop, 0.0, 1.0);
+    vY = uOffset.y + local.y; // height above the floor, in units
     gl_Position = projectionMatrix * viewMatrix * vec4(uOffset + local + vec3(0.0, lift, 0.0), 1.0);
   }
 `;
 
 const fragmentShader = /* glsl */ `
-  uniform vec3 uColors[7];
-  uniform vec3 uAccent[7];
+  uniform vec3 uColors[${3 * STOPS + 1}];
+  uniform vec3 uAccent[${3 * STOPS + 1}];
+  uniform float uTop;
+  uniform float uBands;
   uniform float uAccentMix;
   uniform float uEdgePx;
   uniform float uEdgeAlpha;
@@ -71,7 +73,7 @@ const fragmentShader = /* glsl */ `
   varying vec3 vLo;
   varying vec3 vHi;
   varying vec3 vNormal;
-  varying float vT;
+  varying float vY;
   ${FACE_GLSL}
 
   // How strongly grid lines along one axis cover this pixel. fw is how much
@@ -107,9 +109,10 @@ const fragmentShader = /* glsl */ `
     vec2 gy = dFdy(c);
     vec2 across = sqrt(gx * gx + gy * gy); // true spacing on slanted faces
 
-    vec3 col = mix(faceColor(uColors, vNormal, vT), faceColor(uAccent, vNormal, vT), uAccentMix);
-    vec3 edge = mix(uColors[6], uAccent[6], uAccentMix);
-    vec3 sideLo = mix(uColors[4], uAccent[4], uAccentMix);
+    vec3 own = faceColor(uColors, vNormal, heightT(vY, uTop, uBands));
+    vec3 col = mix(own, faceColor(uAccent, vNormal, heightT(vY, uTop, 0.0)), uAccentMix);
+    vec3 edge = mix(uColors[${EDGE}], uAccent[${EDGE}], uAccentMix);
+    vec3 sideLo = mix(uColors[${SIDE_LO}], uAccent[${SIDE_LO}], uAccentMix);
     float grid = max(gridAxis(c.x, across.x), gridAxis(c.y, across.y));
     // Dark theme edges are light, so on a pale face (the lit top) the grid
     // switches to the darker side color to stay visible.
@@ -144,6 +147,7 @@ export class SolidBox {
         uLayered: { value: 0 },
         uSep: { value: 0 },
         uTop: { value: 1 },
+        uBands: { value: 0 },
         uColors: { value: colors },
         uAccent: { value: accent },
         uAccentMix: { value: 0 },

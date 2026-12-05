@@ -9,7 +9,7 @@
 import { START_VIEW, HUNT_MAX, SPEEDS, DURATION } from '../config.js';
 import { projectPoint, boxesWithVolume, sameBox, sortedSides, volume, boxText, formatNumber } from '../math.js';
 import { reducedMotion } from '../anim.js';
-import { h, stepper, readSides, createReadout, flip, CSS_EASE } from '../ui.js';
+import { h, stepper, readSides, createReadout, flip, prompt, DIMS, CSS_EASE } from '../ui.js';
 import * as sound from '../sound.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -25,14 +25,25 @@ export function createHuntMode({ stage, controls, out, getSpeed, getUnits, worst
   // ---------- The right column ----------
 
   const r = createReadout(out, getUnits);
-  const result = r.step(h('p', { class: 'line' }), 'result');
+  // The result of a Check: right (green, a check mark), wrong (a cross) or
+  // already found. It keeps its space while empty.
+  const ICONS = {
+    right: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    wrong: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
+    known: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/></svg>',
+  };
+  const resultIcon = h('span', { class: 'callout-icon' });
+  const resultText = h('p', { class: 'callout-text' });
+  const result = r.step(h('div', { class: 'callout' }, resultIcon, resultText), 'result');
   const counting = h('span', {}, r.num('found'), ' of ', r.num('total'), ' found');
   const noBox = h('span', {}, 'No box fits with sides up to 100.');
   const progress = h('p', { class: 'progress' }, counting);
   const shelf = h('div', { class: 'shelf', role: 'list', 'aria-label': 'Found' });
   const restBtn = h('button', { class: 'btn', 'aria-pressed': 'false' }, 'Show the rest');
   const newBtn = h('button', { class: 'btn' }, 'New hunt');
-  out.append(result, progress, shelf, h('div', { class: 'row' }, restBtn, newBtn));
+  out.append(
+    prompt('Find every box with volume ', h('span', { class: 'pill' }, r.num('goal')), '.'),
+    progress, result, shelf, h('div', { class: 'row' }, restBtn, newBtn));
 
   let goal = 0;
   let all = [];         // every box with the target volume, sorted triples
@@ -53,11 +64,14 @@ export function createHuntMode({ stage, controls, out, getSpeed, getUnits, worst
 
   // ---------- The result line and progress ----------
 
-  function say(text) {
+  // kind is 'right', 'wrong' or 'known'; parts are the words and numbers
+  function say(kind, ...parts) {
     clearTimeout(resultTimer);
     const shownNow = result.classList.contains('is-shown');
     const put = () => {
-      result.textContent = text;
+      result.className = `callout seq ${kind}`;
+      resultIcon.innerHTML = ICONS[kind];
+      resultText.replaceChildren(...parts);
       r.show(['result']);
       r.fit();
     };
@@ -217,17 +231,17 @@ export function createHuntMode({ stage, controls, out, getSpeed, getUnits, worst
     const sorted = sortedSides(box);
     if (v !== goal) {
       if (!reducedMotion()) sound.low();
-      say(`That box holds ${formatNumber(v)}, not ${formatNumber(goal)}.`);
+      say('wrong', ...product(box, v), h('span', { class: 'not' }, `, not ${formatNumber(goal)}`));
       return;
     }
     const known = found.find((f) => sameBox(f.box, sorted));
     if (known) {
-      say(`Already found: ${boxText(sorted)}.`);
+      say('known', `Already found: ${boxText(sorted)}`);
       pulse(itemFor(sorted));
       return;
     }
     if (!reducedMotion()) sound.chime();
-    say(`${boxText(box)} = ${formatNumber(v)}`);
+    say('right', ...product(box, v));
     const entry = { box: sorted, entered: box };
     pending = entry;
     stage.build({
@@ -243,6 +257,17 @@ export function createHuntMode({ stage, controls, out, getSpeed, getUnits, worst
     });
   }
 
+  // "2 × 3 × 4 = 24", each side in its color
+  function product(box, v) {
+    const parts = [];
+    box.forEach((n, i) => {
+      if (i) parts.push(' × ');
+      parts.push(h('span', { class: `n ${DIMS[i]}` }, formatNumber(n)));
+    });
+    parts.push(' = ', h('span', { class: 'n' }, formatNumber(v)));
+    return parts;
+  }
+
   // ---------- Target and new hunt ----------
 
   function newHunt() {
@@ -256,6 +281,7 @@ export function createHuntMode({ stage, controls, out, getSpeed, getUnits, worst
     setRest(false);
     quiet();
     showProgress(false);
+    r.set({ goal });
     for (const b of picks) b.setAttribute('aria-pressed', String(Number(b.textContent) === goal));
   }
 
@@ -278,7 +304,7 @@ export function createHuntMode({ stage, controls, out, getSpeed, getUnits, worst
     shelf.replaceChildren(...found.map((f) => shelfItem(f.box, false)));
     setRest(true);
     showProgress(false);
-    say(`That box holds ${formatNumber(1_000_000)}, not ${formatNumber(goal)}.`);
+    say('wrong', ...product([100, 100, 100], 1_000_000), h('span', { class: 'not' }, `, not ${formatNumber(goal)}`));
   }
 
   return {

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   volume, hiddenCount, renderStyle, boxesWithVolume, sameBox, randomBox,
   missingSide, gridStep, formatNumber, parseSide, sideLabel, volumeLabel, buildTimeline,
-  growTimeline, skipCount, boxText,
+  growTimeline, skipCount, boxText, levelView, upOnScreen
 } from '../js/math.js';
 import { UNITS, CUBE_LIMIT, MAX_SIDE, BUILD } from '../js/config.js';
 
@@ -188,4 +188,46 @@ test('skipCount keeps the running count short', () => {
 test('boxText', () => {
   assert.equal(boxText([2, 3, 4]), '2 × 3 × 4');
   assert.equal(boxText([100, 100, 100]), '100 × 100 × 100');
+});
+
+// Level and its arrow (free rotation). Directions are unit vectors.
+const close = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
+const DEG = Math.PI / 180;
+
+test('levelView keeps the turn and the tilt of an upright view', () => {
+  // The start view: turned 35° toward the right side, 62° down from straight above
+  const theta = 35 * DEG;
+  const phi = 62 * DEG;
+  const toward = [Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta)];
+  const up = [-Math.cos(phi) * Math.sin(theta), Math.sin(phi), -Math.cos(phi) * Math.cos(theta)];
+  const v = levelView(toward, up);
+  assert.ok(close(v.theta, theta) && close(v.phi, phi));
+});
+
+test('levelView turns a view from below into the same tilt from above', () => {
+  const theta = 20 * DEG;
+  const below = 120 * DEG; // 30° under the floor
+  const toward = [Math.sin(below) * Math.sin(theta), Math.cos(below), Math.sin(below) * Math.cos(theta)];
+  const v = levelView(toward, [0, -1, 0]);
+  assert.ok(close(v.theta, theta));
+  assert.ok(close(v.phi, 60 * DEG));
+});
+
+test('levelView from straight above keeps the way the screen faces', () => {
+  // Looking straight down with screen-up pointing to the back (-z): the front view's turn, 0
+  assert.ok(close(levelView([0, 1, 0], [0, 0, -1]).theta, 0));
+  assert.ok(close(levelView([0, 1, 0], [0, 0, -1]).phi, 0));
+  // Screen-up pointing to -x: turned a quarter toward the right side
+  assert.ok(close(levelView([0, 1, 0], [-1, 0, 0]).theta, 90 * DEG));
+});
+
+test('upOnScreen says which way is up and whether the box is level', () => {
+  assert.deepEqual(upOnScreen([0, 1, 0]), { angle: 0, level: true });
+  assert.equal(upOnScreen([0, 0.9, 0.43]).level, true);          // tilted toward the class, still upright
+  assert.equal(upOnScreen([0, 0, 1]).level, true);               // straight down from above
+  assert.equal(upOnScreen([0, -1, 0]).level, false);             // upside-down
+  assert.ok(close(Math.abs(upOnScreen([0, -1, 0]).angle), Math.PI));
+  assert.ok(close(upOnScreen([1, 0, 0]).angle, 90 * DEG));       // lying on its side: up points right
+  assert.equal(upOnScreen([0, 0.6, -0.8]).level, false);         // seen from under the floor
+  assert.equal(upOnScreen([Math.sin(5 * DEG), Math.cos(5 * DEG), 0]).level, false); // rolled 5°
 });

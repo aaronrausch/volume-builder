@@ -13,8 +13,8 @@
 
 import * as THREE from 'three';
 import { CUBE_LIMIT, CUBE_GAP, DURATION } from './config.js';
-import { ease, reducedMotion } from './anim.js';
-import { FACE_GLSL } from './shading.js';
+import { ease, reducedMotion, playback } from './anim.js';
+import { FACE_GLSL, STOPS, EDGE } from './shading.js';
 
 const vertexShader = /* glsl */ `
   attribute vec3 aCell;     // x = along the length, y = layer, z = along the width
@@ -31,7 +31,7 @@ const vertexShader = /* glsl */ `
   uniform float uPass;      // 0 every cube; 1 the solid part; 2 the ghost part
   varying vec2 vUv;
   varying vec3 vNormal;
-  varying float vT;
+  varying float vY;
   varying float vP;
   varying float vAccent;
 
@@ -46,7 +46,7 @@ const vertexShader = /* glsl */ `
       return;
     }
     vec3 p = uOffset + aCell + 0.5 + vec3(0.0, aCell.y * uSep, 0.0) + uDropDir * aDrop + position * (1.0 - uGap) * aP;
-    vT = clamp((uOffset.y + aCell.y + position.y + 0.5) / uTop, 0.0, 1.0);
+    vY = uOffset.y + aCell.y + position.y + 0.5; // height above the floor, in cubes
     vUv = uv;
     vNormal = normal;
     vP = aP;
@@ -56,9 +56,11 @@ const vertexShader = /* glsl */ `
 `;
 
 const fragmentShader = /* glsl */ `
-  uniform vec3 uColors[7];
-  uniform vec3 uAccent[7];
+  uniform vec3 uColors[${3 * STOPS + 1}];
+  uniform vec3 uAccent[${3 * STOPS + 1}];
   uniform vec3 uBg;
+  uniform float uTop;
+  uniform float uBands;
   uniform float uEdgePx;
   uniform float uEdgeAlpha;
   uniform float uAlpha;
@@ -66,14 +68,15 @@ const fragmentShader = /* glsl */ `
   uniform float uPass;
   varying vec2 vUv;
   varying vec3 vNormal;
-  varying float vT;
+  varying float vY;
   varying float vP;
   varying float vAccent;
   ${FACE_GLSL}
 
   void main() {
-    vec3 face = mix(faceColor(uColors, vNormal, vT), faceColor(uAccent, vNormal, vT), vAccent);
-    vec3 edge = mix(uColors[6], uAccent[6], vAccent);
+    vec3 own = faceColor(uColors, vNormal, heightT(vY, uTop, uBands));
+    vec3 face = mix(own, faceColor(uAccent, vNormal, heightT(vY, uTop, 0.0)), vAccent);
+    vec3 edge = mix(uColors[${EDGE}], uAccent[${EDGE}], vAccent);
     float e = borderLine(min(vUv, 1.0 - vUv), fwidth(vUv), uEdgePx);
     vec3 col = mix(face, edge, e * uEdgeAlpha);
     col = mix(uBg, col, 0.35 + 0.65 * vP); // a cube brightens as it grows in
@@ -178,6 +181,7 @@ export class CubeBox {
         uOffset: { value: new THREE.Vector3() },
         uGap: { value: CUBE_GAP },
         uTop: { value: 1 },
+        uBands: { value: 0 },
         uSep: { value: 0 },
         uDropDir: { value: new THREE.Vector3(0, 1, 0) },
         uGhost: { value: 0 },
@@ -200,7 +204,7 @@ export class CubeBox {
   // Show l × w × h cubes. With animate, cubes that join or leave scale and fade.
   setSize([l, w, h], animate) {
     this.size = [l, w, h];
-    const now = performance.now();
+    const now = playback.now();
     for (let k = 0; k < L; k++) for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
       const s = slot(i, j, k);
       const inside = i < l && j < w && k < h;
@@ -217,7 +221,7 @@ export class CubeBox {
 
   // Every cube scales away (the start of a build).
   clear(duration) {
-    const now = performance.now();
+    const now = playback.now();
     for (let s = 0; s < this.p.v.length; s++) {
       if (this.p.target(s) !== 0) this.p.animate(s, 0, now, duration);
       this.drop.set(s, 0);
@@ -233,7 +237,7 @@ export class CubeBox {
   // Slots ([s, ...]) slide into place from `height` cubes away along
   // uDropDir, in the accent color.
   dropSlots(slots, duration, height) {
-    const now = performance.now();
+    const now = playback.now();
     for (const s of slots) {
       this.p.set(s, 0);
       this.p.animate(s, 1, now, duration * 0.5);
@@ -255,7 +259,7 @@ export class CubeBox {
 
   // Cubes past the first `keep` slices along axis scale away.
   clearSlices(axis, keep, size, duration) {
-    const now = performance.now();
+    const now = playback.now();
     for (let n = keep; n < size[axis]; n++) {
       for (const s of this.sliceSlots(axis, n, size)) {
         if (this.p.target(s) !== 0) this.p.animate(s, 0, now, duration);
@@ -267,13 +271,13 @@ export class CubeBox {
 
   // Fades slots to or from the accent color.
   accentSlots(slots, to, duration) {
-    const now = performance.now();
+    const now = playback.now();
     for (const s of slots) this.accent.animate(s, to, now, duration);
   }
 
   // Fades layer k (or every layer, with k = null) to or from the accent color.
   accentLayer(k, to, duration) {
-    const now = performance.now();
+    const now = playback.now();
     const [l, w, h] = this.size;
     for (let kk = 0; kk < h; kk++) {
       if (k != null && kk !== k) continue;
@@ -283,7 +287,7 @@ export class CubeBox {
 
   // Ends a build early: every cube eases into place in its normal color.
   settle() {
-    const now = performance.now();
+    const now = playback.now();
     for (let s = 0; s < this.p.v.length; s++) {
       if (this.drop.target(s) !== 0 || this.drop.v[s] !== 0) this.drop.animate(s, 0, now, DURATION.small3d);
       if (this.accent.target(s) !== 0) this.accent.animate(s, 0, now, DURATION.small3d);

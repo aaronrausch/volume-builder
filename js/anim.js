@@ -40,12 +40,31 @@ const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 // With "reduce motion" on, every tween finishes at once.
 export const reducedMotion = () => motionQuery.matches;
 
+// The playback clock: builds and reveals run on it, so Pause stops them
+// mid-animation (the schedule and every falling cube together). Camera moves
+// and the rest of the app keep the real clock.
+let pausedAt = null;
+let pausedFor = 0;
+export const playback = {
+  get paused() { return pausedAt !== null; },
+  // Playback time for a real time t (a frame's timestamp, or now)
+  now(t = performance.now()) { return (pausedAt ?? t) - pausedFor; },
+  pause() {
+    if (pausedAt === null) pausedAt = performance.now();
+  },
+  resume() {
+    if (pausedAt === null) return;
+    pausedFor += performance.now() - pausedAt;
+    pausedAt = null;
+  },
+};
+
 const tweens = new Set();
 const drawers = new Set();
 let running = false;
 
 function frame(now) {
-  for (const t of [...tweens]) t.step(now);
+  for (const t of [...tweens]) t.step(t.play ? playback.now(now) : now);
   for (const draw of drawers) draw(now);
   requestAnimationFrame(frame);
 }
@@ -65,10 +84,12 @@ export function onFrame(fn) {
 
 // Animates from 0 to 1 over `duration` ms, calling update(easedProgress).
 // Returns { cancel(), finish(), done }. A cancelled tween stops where it is.
-export function tween(duration, update, { easing = ease, onDone } = {}) {
+// With play, it runs on the playback clock and holds still while paused.
+export function tween(duration, update, { easing = ease, onDone, play = false } = {}) {
   let startTime = null;
   let finished = false;
   const handle = {
+    play,
     get done() { return finished; },
     cancel() {
       finished = true;

@@ -8,6 +8,7 @@ const VOLUME = 0.9;
 let ctx = null;
 let master = null;
 let muted = false;
+let paused = false; // Pause holds a build's sounds too (the rising tone stops mid-note)
 
 function audio() {
   if (!ctx) {
@@ -18,7 +19,7 @@ function audio() {
     master.gain.value = muted ? 0 : VOLUME;
     master.connect(ctx.destination);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state === 'suspended' && !paused) ctx.resume();
   return ctx;
 }
 
@@ -32,6 +33,13 @@ export function unlock() {
 export function setMuted(on) {
   muted = on;
   if (master) master.gain.setTargetAtTime(on ? 0 : VOLUME, ctx.currentTime, 0.02);
+}
+
+export function setPaused(on) {
+  paused = on;
+  if (!ctx) return;
+  if (on) ctx.suspend();
+  else ctx.resume();
 }
 
 // One short note: a quick fade in, then a smooth fall to silence.

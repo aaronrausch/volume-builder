@@ -11,8 +11,7 @@
 <script type="importmap">
 {
   "imports": {
-    "three": "./vendor/three/three.module.js",
-    "three/addons/": "./vendor/three/addons/"
+    "three": "./vendor/three/three.module.js"
   }
 }
 </script>
@@ -43,6 +42,18 @@
           <option value="ft">ft³</option>
         </select>
       </label>
+      <div class="palette">
+        <button class="icon-btn" id="palette-btn" aria-haspopup="true" aria-expanded="false" aria-controls="palette-menu" aria-label="Box colors" title="Box colors (C)">
+          <span class="swatch-dot" aria-hidden="true"></span>
+        </button>
+        <div class="popover" id="palette-menu" role="menu" aria-label="Box colors" hidden></div>
+      </div>
+      <button class="icon-btn" id="theme" aria-label="Light mode" title="Light mode (D)">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g class="sun"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5L7 7M17 17l1.5 1.5M5.5 18.5L7 17M17 7l1.5-1.5"/></g>
+          <path class="moon" d="M19.6 14.6A8 8 0 0 1 9.4 4.4a8 8 0 1 0 10.2 10.2z"/>
+        </svg>
+      </button>
       <button class="icon-btn" id="mute" aria-label="Mute" aria-pressed="false" title="Mute (M)">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path class="speaker" d="M3.5 9.2h3.6L12 5.3v13.4l-4.9-3.9H3.5z"/>
@@ -184,18 +195,33 @@
   <main class="stage" id="stage">
     <div class="stage-drag" id="stage-drag"></div>
     <div class="stage-tag" id="solid-tag">Solid</div>
-    <div class="timer" id="timer" aria-live="off">
-      <svg viewBox="0 0 200 200" aria-hidden="true">
-        <circle class="timer-track" cx="100" cy="100" r="90"/>
-        <circle class="timer-ring" cx="100" cy="100" r="90" pathLength="1"/>
+    <!-- A stopwatch: a crown and a side button, one segment per second -->
+    <div class="timer" id="timer" role="timer" aria-label="Timer" aria-live="off">
+      <svg viewBox="0 0 200 212" aria-hidden="true">
+        <rect class="timer-body" x="84" y="4" width="32" height="13" rx="4.5"/>
+        <path class="timer-stem" d="M100 17v12M163 55l9-9"/>
+        <g class="timer-segs"></g>
       </svg>
-      <span class="timer-num">30</span>
+      <span class="timer-num">0:30</span>
     </div>
-    <div class="seg views" role="group" aria-label="View">
-      <button data-value="start" title="Start view (0)">Start view</button>
-      <button data-value="top">Top</button>
-      <button data-value="front">Front</button>
-      <button data-value="side">Side</button>
+    <div class="view-bar">
+      <button class="icon-btn ring" id="pause" aria-label="Pause" title="Pause (P)" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="bars" d="M9 6.5v11M15 6.5v11"/>
+          <path class="play" d="M8.6 6.3v11.4l9-5.7z"/>
+        </svg>
+      </button>
+      <div class="seg views" role="group" aria-label="View">
+        <button data-value="start" title="Start view (0)">Start view</button>
+        <button data-value="top">Top</button>
+        <button data-value="front">Front</button>
+        <button data-value="side">Side</button>
+      </div>
+      <button class="icon-btn ring" id="level" aria-label="Level" title="Level (U)">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g class="level-glyph"><path d="M12 18.5V5.5M7.8 9.7L12 5.5l4.2 4.2"/><path d="M6.5 18.5h11"/></g>
+        </svg>
+      </button>
     </div>
   </main>
 
@@ -217,16 +243,20 @@
   <div class="sheet-card">
     <dl class="keys">
       <div><dt><kbd class="wide">Space</kbd></dt><dd>Build, Reveal or Check</dd></div>
+      <div><dt><kbd>P</kbd></dt><dd>Pause or play</dd></div>
       <div><dt><kbd>H</kbd></dt><dd>Hide or show numbers</dd></div>
       <div><dt><kbd>L</kbd></dt><dd>Separate layers, or Split</dd></div>
       <div><dt><kbd>X</kbd></dt><dd>Hidden cubes</dd></div>
       <div><dt><kbd>S</kbd></dt><dd>Auto or Solid</dd></div>
-      <div><dt><kbd class="arrow" aria-label="Left arrow"><svg viewBox="0 0 14 14" aria-hidden="true" style="transform: rotate(270deg)"><path d="M7 11.5V2.5M3.2 6.2L7 2.5l3.8 3.7"/></svg></kbd><kbd class="arrow" aria-label="Right arrow"><svg viewBox="0 0 14 14" aria-hidden="true" style="transform: rotate(90deg)"><path d="M7 11.5V2.5M3.2 6.2L7 2.5l3.8 3.7"/></svg></kbd></dt><dd>Turn</dd></div>
-      <div><dt><kbd class="arrow" aria-label="Up arrow"><svg viewBox="0 0 14 14" aria-hidden="true" style="transform: rotate(0deg)"><path d="M7 11.5V2.5M3.2 6.2L7 2.5l3.8 3.7"/></svg></kbd><kbd class="arrow" aria-label="Down arrow"><svg viewBox="0 0 14 14" aria-hidden="true" style="transform: rotate(180deg)"><path d="M7 11.5V2.5M3.2 6.2L7 2.5l3.8 3.7"/></svg></kbd></dt><dd>Tilt</dd></div>
-      <div><dt><kbd>0</kbd></dt><dd>Start view</dd></div>
-      <div><dt><kbd>1</kbd><span class="to">to</span><kbd>5</kbd></dt><dd>Modes</dd></div>
       <div><dt><kbd>R</kbd></dt><dd>Random box, or New problem</dd></div>
       <div><dt><kbd>T</kbd></dt><dd>Timer</dd></div>
+      <div><dt><kbd>1</kbd><span class="to">to</span><kbd>5</kbd></dt><dd>Modes</dd></div>
+      <div><dt><kbd class="arrow" aria-label="Left arrow"><svg viewBox="0 0 14 14" aria-hidden="true" style="transform: rotate(270deg)"><path d="M7 11.5V2.5M3.2 6.2L7 2.5l3.8 3.7"/></svg></kbd><kbd class="arrow" aria-label="Right arrow"><svg viewBox="0 0 14 14" aria-hidden="true" style="transform: rotate(90deg)"><path d="M7 11.5V2.5M3.2 6.2L7 2.5l3.8 3.7"/></svg></kbd></dt><dd>Turn</dd></div>
+      <div><dt><kbd class="arrow" aria-label="Up arrow"><svg viewBox="0 0 14 14" aria-hidden="true" style="transform: rotate(0deg)"><path d="M7 11.5V2.5M3.2 6.2L7 2.5l3.8 3.7"/></svg></kbd><kbd class="arrow" aria-label="Down arrow"><svg viewBox="0 0 14 14" aria-hidden="true" style="transform: rotate(180deg)"><path d="M7 11.5V2.5M3.2 6.2L7 2.5l3.8 3.7"/></svg></kbd></dt><dd>Tilt</dd></div>
+      <div><dt><kbd>U</kbd></dt><dd>Level</dd></div>
+      <div><dt><kbd>0</kbd></dt><dd>Start view</dd></div>
+      <div><dt><kbd>C</kbd></dt><dd>Box colors</dd></div>
+      <div><dt><kbd>D</kbd></dt><dd>Light or dark</dd></div>
       <div><dt><kbd>M</kbd></dt><dd>Mute</dd></div>
       <div><dt><kbd>?</kbd></dt><dd>This sheet</dd></div>
     </dl>

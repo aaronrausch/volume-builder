@@ -188,7 +188,7 @@ export function readSides(container) {
 export function renderSides(container, values, hidden = -1) {
   container.replaceChildren(
     ...values.map((value, i) => h('div', { class: 'side-row' },
-      h('span', { class: 'side-label' }, SIDE_NAMES[i]),
+      h('span', { class: `side-label ${DIMS[i]}` }, SIDE_NAMES[i]),
       stepper({ name: SIDE_NAMES[i], value, hidden: hidden === 'all' || hidden === i }))),
   );
 }
@@ -202,7 +202,7 @@ export function renderSidesAB(container, a, b) {
   ];
   SIDE_NAMES.forEach((name, i) => {
     cells.push(
-      h('span', { class: 'side-label' }, name),
+      h('span', { class: `side-label ${DIMS[i]}` }, name),
       stepper({ name: `Box A ${name}`, value: a[i] }),
       stepper({ name: `Box B ${name}`, value: b[i] }),
     );
@@ -277,7 +277,7 @@ export const plural = (n, one, many) => (n === 1 ? one : many);
 
 // The numbers and words in one mode's right column. Each number has a name and
 // can appear in several places; set() makes them count to new values. While
-// masked, every number reads "?" (Predict before Reveal). Lines made with
+// masked, every number reads "?" (Predict before Reveal). Parts made with
 // step() keep their space and fade in and out with show().
 export function createReadout(root, getUnits) {
   const counters = new Map(); // name -> [span, ...]
@@ -287,7 +287,7 @@ export function createReadout(root, getUnits) {
   let values = {};
   let masked = false;
 
-  const fit = () => root.querySelectorAll('.line, .eq-stack, .eq, .result, .progress').forEach(fitWidth);
+  const fit = () => root.querySelectorAll(FIT_LINES).forEach(fitWidth);
 
   function num(name) {
     const el = h('span', { class: 'n' });
@@ -349,103 +349,160 @@ export function createReadout(root, getUnits) {
     fit();
   }
 
-  // Fades the lines with these step names in (or out); true means every line.
+  // Fades the parts with these step names in (or out); true means every part.
   function show(names, on = true) {
     for (const el of root.querySelectorAll('.seq')) {
       if (names !== true && !names.includes(el.dataset.step)) continue;
       el.classList.toggle('is-shown', on);
-      el.toggleAttribute('aria-hidden', !on); // screen readers skip lines not shown
+      el.toggleAttribute('aria-hidden', !on); // screen readers skip parts not shown
     }
   }
 
+  // A number in its side's color: length, width or height (0, 1, 2), the
+  // same colors as the side labels on the stage
+  function side(name, i) {
+    const el = num(name);
+    el.classList.add(DIMS[i]);
+    return el;
+  }
+
   return {
-    num, word, step, set, mask, show, fit,
+    num, side, word, step, set, mask, show, fit,
     refresh() { paintWords(); fit(); },
     get values() { return values; },
   };
 }
 
-// A highlighter mark around an answer. It sweeps on when shown.
-export function answerMark(...parts) {
-  return h('mark', { class: 'hl is-off' }, ...parts);
+export const DIMS = ['len', 'wid', 'hgt'];
+export const SIDE_WORDS = ['length', 'width', 'height'];
+
+// The lines that shrink to fit the column when a number is very large
+export const FIT_LINES = '.work-math, .card-value, .card-work, .callout-text, .progress';
+
+// The question the class is answering, in one short sentence
+export function prompt(...parts) {
+  return h('p', { class: 'prompt' }, ...parts);
 }
 
-// Build and Predict: the base, a running count of layers, then V = l × w × h
-// one step per line, then V = B × h. During a build they fade away and come
-// back in step with it (onBuild takes the build's events, see scene.js).
-export function createVolumeLines(out, getUnits) {
+// One step of the working: a small label over a line of math
+export function workRow(label, ...math) {
+  return h('div', { class: 'work' },
+    label == null ? null : h('span', { class: 'work-label' }, label),
+    h('p', { class: 'work-math' }, ...math));
+}
+
+// A boxed number: a small label, then a big value and its unit, then
+// (optionally) a line of working. kind 'answer' makes it the answer card,
+// which the highlighter fills on a reveal (remove 'is-off').
+export function card({ label, value, unit = null, work = null, kind = '' }) {
+  return h('div', { class: `card${kind ? ` ${kind}` : ''}` },
+    h('div', { class: 'card-main' },
+      h('span', { class: 'card-label' }, label),
+      h('p', { class: 'card-value' }, value, unit && ' ', unit && h('span', { class: 'card-unit' }, unit))),
+    work && h('p', { class: 'card-work' }, ...[work].flat()));
+}
+
+// Build and Predict: the Volume card, then the base and a running count of layers.
+// During a build the card counts every cube as it lands, then the
+// highlighter fills it. (onBuild takes the build's events, see scene.js.)
+export function createVolumeLines(out, getUnits, { ask = null } = {}) {
   const r = createReadout(out, getUnits);
-  const mark = answerMark(r.num('V'), ' ', r.word((v, u) => plural(v.V, ...u.volume)));
+  // Under the card: the formula, l × w × h, until the build brings the numbers
+  const letter = (text, i) => h('span', { class: `n ${DIMS[i]}` }, text);
+  const answer = card({
+    label: 'Volume',
+    value: r.num('V'),
+    unit: r.word((v, u) => plural(v.V, ...u.volume)),
+    work: [
+      r.step(h('span', {}, letter('l', 0), ' × ', letter('w', 1), ' × ', letter('h', 2)), 'formula'),
+      r.step(h('span', {}, r.side('l', 0), ' × ', r.side('w', 1), ' × ', r.side('h', 2)), 'vwork'),
+    ],
+    kind: 'answer is-off',
+  });
+  answer.querySelector('.card-work').classList.add('stack');
+  const numbersOn = (on) => {
+    r.show(['vwork'], on);
+    r.show(['formula'], !on);
+  };
   out.append(
-    h('div', { class: 'out' },
-      r.step(h('p', { class: 'line' }, 'Base: ', r.num('l'), ' × ', r.num('w'), ' = ', r.num('B'), ' ', r.word((v) => plural(v.B, 'cube', 'cubes'))), 'base'),
-      r.step(h('p', { class: 'line' }, r.num('B'), ' × ', r.num('k'), ' ', r.word((v) => plural(v.k, 'layer', 'layers')), ' = ', r.num('Vk')), 'layers')),
-    h('div', { class: 'eq-stack' },
-      r.step(h('span', {}, 'V'), 'v1'), r.step(h('span', {}, '= l × w × h'), 'v1'),
-      r.step(h('span'), 'v2'), r.step(h('span', {}, '= ', r.num('l'), ' × ', r.num('w'), ' × ', r.num('h')), 'v2'),
-      r.step(h('span'), 'v3'), r.step(h('span', { class: 'result' }, '= ', mark), 'v3')),
-    r.step(h('p', { class: 'line quiet' }, 'V = B × h = ', r.num('B'), ' × ', r.num('h'), ' = ', r.num('V')), 'bh'),
+    ask ? prompt(ask) : '',
+    answer,
+    h('div', { class: 'work-list' },
+      r.step(workRow('Base', r.side('l', 0), ' × ', r.side('w', 1), ' = ', r.num('B')), 'base'),
+      r.step(workRow(r.word((v) => plural(v.k, 'Layer', 'Layers')), r.num('B'), ' × ', r.side('k', 2), ' = ', r.num('Vk')), 'layers')),
   );
-  const STEPS = ['base', 'layers', 'v1', 'v2', 'v3', 'bh'];
+  const STEPS = ['base', 'layers'];
   const valuesFor = ([l, w, hh], k = hh) => ({ l, w, h: hh, B: l * w, k, Vk: l * w * k, V: l * w * hh });
   let box = [1, 1, 1];
+  let landed = 0;
   let timers = [];
   const clearTimers = () => {
     for (const id of timers) clearTimeout(id);
     timers = [];
   };
 
-  // Every line showing, its numbers counting to this box's values.
+  // Everything showing, its numbers counting to this box's values.
   function showAll(next, animate) {
     clearTimers();
     box = next;
+    r.mask(false);
     r.set(valuesFor(box), animate);
     r.show(STEPS);
-    mark.classList.remove('is-off');
+    numbersOn(true);
+    answer.classList.remove('is-off');
   }
 
   return {
     readout: r,
+    answer,
     showAll,
-    // A build starts: every line fades away until the build brings it back.
+    // A build starts: the working fades away and the card starts at 0.
     startBuild(next) {
       clearTimers();
       box = next;
+      landed = 0;
       r.show(STEPS, false);
-      mark.classList.add('is-off');
+      numbersOn(false);
+      answer.classList.add('is-off');
+      r.mask(false);
+      r.set({ ...valuesFor(box), V: 0 });
     },
-    // onAnswer runs as the highlighter sweeps over the answer.
+    // onAnswer runs as the highlighter fills the card.
     onBuild(event, onAnswer) {
       const v = valuesFor(box);
-      if (event.type === 'base') {
-        r.set({ ...v, k: 1, Vk: v.B });
+      if (event.type === 'land') {
+        landed += event.count;
+        r.set({ V: landed });
+      } else if (event.type === 'base') {
+        landed = v.B;
+        r.set({ ...v, k: 1, Vk: v.B, V: v.B });
         r.show(['base']);
       } else if (event.type === 'layer') {
-        r.set({ ...v, k: event.k, Vk: v.B * event.k });
+        landed = v.B * event.k;
+        r.set({ k: event.k, Vk: landed, V: landed }, true);
         r.show(['layers']);
       } else if (event.type === 'done') {
         r.set(v);
-        // V = l × w × h, then the numbers, then the answer, one line at a time
         const quiet = reducedMotion();
         const stagger = quiet ? 0 : 170;
-        ['layers', 'v1', 'v2', 'v3'].forEach((name, i) => {
-          timers.push(setTimeout(() => r.show([name]), i * stagger));
-        });
+        r.show(['layers']);
+        timers.push(setTimeout(() => numbersOn(true), stagger));
         timers.push(setTimeout(() => {
-          mark.classList.remove('is-off');
+          answer.classList.remove('is-off');
           onAnswer?.();
-        }, 3 * stagger + (quiet ? 0 : 120)));
-        timers.push(setTimeout(() => r.show(['bh']), 4 * stagger + (quiet ? 0 : 300)));
+        }, stagger + (quiet ? 0 : 120)));
       } else if (event.type === 'cancel') {
         showAll(box, true);
       }
     },
-    // Before a reveal: every number reads "?" and the answer has no mark.
+    // Before a reveal: every number reads "?", and only the card shows.
     mask(on) {
       r.mask(on);
       if (on) {
         clearTimers();
-        mark.classList.add('is-off');
+        r.show(STEPS, false);
+        numbersOn(false);
+        answer.classList.add('is-off');
       }
     },
     fit: r.fit,

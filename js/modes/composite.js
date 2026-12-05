@@ -6,7 +6,7 @@
 import { BUILD, DEFAULTS, MAX_SIDE, SPEEDS } from '../config.js';
 import { buildTimeline } from '../math.js';
 import { reducedMotion } from '../anim.js';
-import { h, readSides, createReadout, answerMark, initSegmented, plural } from '../ui.js';
+import { h, readSides, createReadout, initSegmented, plural, prompt, workRow, card } from '../ui.js';
 import * as sound from '../sound.js';
 
 const chip = (name) => h('span', { class: `chip ${name.toLowerCase()}`, 'aria-label': `Box ${name}` }, name);
@@ -22,14 +22,21 @@ export function createCompositeMode({ stage, controls, out, getSpeed, getUnits }
   // ---------- The lines ----------
 
   const r = createReadout(out, getUnits);
-  const mark = answerMark(r.num('V'), ' ', r.word((v, u) => plural(v.V, ...u.volume)));
+  const answer = card({
+    label: 'Total',
+    value: r.num('V'),
+    unit: r.word((v, u) => plural(v.V, ...u.volume)),
+    work: [r.num('Va'), ' + ', r.num('Vb')],
+    kind: 'answer is-off',
+  });
+  r.step(answer.querySelector('.card-work'), 'sum');
+  r.step(answer.querySelector('.card-value'), 'total');
   out.append(
-    h('div', { class: 'out' },
-      r.step(h('p', { class: 'line' }, chip('A'), r.num('la'), ' × ', r.num('wa'), ' × ', r.num('ha'), ' = ', r.num('Va')), 'a'),
-      r.step(h('p', { class: 'line' }, chip('B'), r.num('lb'), ' × ', r.num('wb'), ' × ', r.num('hb'), ' = ', r.num('Vb')), 'b')),
-    h('div', { class: 'eq-stack' },
-      r.step(h('span', {}, 'Total'), 'total'), r.step(h('span', {}, '= ', r.num('Va'), ' + ', r.num('Vb')), 'total'),
-      r.step(h('span'), 'sum'), r.step(h('span', { class: 'result' }, '= ', mark), 'sum')),
+    prompt('What is the total volume?'),
+    answer,
+    h('div', { class: 'work-list' },
+      r.step(workRow(null, chip('A'), r.side('la', 0), ' × ', r.side('wa', 1), ' × ', r.side('ha', 2), ' = ', r.num('Va')), 'a'),
+      r.step(workRow(null, chip('B'), r.side('lb', 0), ' × ', r.side('wb', 1), ' × ', r.side('hb', 2), ' = ', r.num('Vb')), 'b')),
   );
   const STEPS = ['a', 'b', 'total', 'sum'];
 
@@ -60,7 +67,7 @@ export function createCompositeMode({ stage, controls, out, getSpeed, getUnits }
     clearTimers();
     r.set(values(), animate);
     r.show(STEPS);
-    mark.classList.remove('is-off');
+    answer.classList.remove('is-off');
   }
 
   // ---------- The shape ----------
@@ -114,7 +121,7 @@ export function createCompositeMode({ stage, controls, out, getSpeed, getUnits }
     cancel();
     clearTimers();
     r.show(STEPS, false);
-    mark.classList.add('is-off');
+    answer.classList.add('is-off');
     stage.setShapes(shapes());
     const style = stage.style;
     const [a, b] = boxes();
@@ -139,11 +146,11 @@ export function createCompositeMode({ stage, controls, out, getSpeed, getUnits }
         r.show([name]);
         if (name === 'b') {
           building = false;
-          // Then the total, and the answer gets the highlighter
+          // Then the total, and the highlighter fills its card
           const stagger = quiet ? 0 : 170;
-          timers.push(setTimeout(() => r.show(['total']), stagger));
-          timers.push(setTimeout(() => r.show(['sum']), 2 * stagger));
-          timers.push(setTimeout(() => mark.classList.remove('is-off'), 2 * stagger + (quiet ? 0 : 120)));
+          timers.push(setTimeout(() => r.show(['sum']), stagger));
+          timers.push(setTimeout(() => r.show(['total']), 2 * stagger));
+          timers.push(setTimeout(() => answer.classList.remove('is-off'), 2 * stagger + (quiet ? 0 : 120)));
         }
       }
     };

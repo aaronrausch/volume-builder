@@ -1,6 +1,7 @@
-// The 3D stage: an orthographic camera in the textbook view, drag to turn,
-// wheel or pinch to zoom, eased view moves, auto-fit, the cubes-or-solid
-// crossfade, the soft glow, and the side labels drawn as a crisp overlay.
+// The 3D stage: an orthographic camera in the textbook view, drag to turn
+// the box any way (even upside-down), wheel or pinch to zoom, eased view
+// moves, Level, auto-fit, the cubes-or-solid crossfade, the soft glow, the
+// side labels drawn as a crisp overlay, and Pause for builds.
 //
 // A shape is { id, at: [x, y, z], size: [l, w, h], colors, labels, tag, sep, ghost }:
 //   at      the corner nearest the origin; x runs along the length, y up, z along the width
@@ -12,22 +13,33 @@
 // An arrow is { at: [x, y, z], dir: [x, y, z] }: the Missing side "?" arrow.
 
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CUBE_LIMIT, DURATION, START_VIEW, THEMES, MAX_PIXEL_RATIO, UNITS, FIT, ZOOM, GRID_MIN_PX, LAYERS_MAX, BUILD } from './config.js';
-import { sideLabel, formatNumber, buildTimeline, growTimeline } from './math.js';
-import { tween, onFrame, reducedMotion, lerp, ease } from './anim.js';
+import { CUBE_LIMIT, DURATION, START_VIEW, MAX_PIXEL_RATIO, UNITS, FIT, ZOOM, GRID_MIN_PX, LAYERS_MAX, BUILD } from './config.js';
+import { sideLabel, formatNumber, buildTimeline, growTimeline, levelView, upOnScreen } from './math.js';
+import { tween, onFrame, reducedMotion, lerp, ease, playback } from './anim.js';
 import { CubeBox } from './cubes.js';
 import { SolidBox } from './solid.js';
-import { colorSet, backgroundColor } from './shading.js';
+import { colorSet, backgroundColor, resolveSet, banded, floorColor } from './shading.js';
+import { createTurnControls } from './turn.js';
 
 const DEG = Math.PI / 180;
-const TOP_PHI = 0.002; // "straight down", but keeps the turn when you tilt all the way up
+
+// The camera's orientation for a turn (theta, toward the right side) and a
+// tilt (phi, down from straight above), standing upright.
+function orient(theta, phi) {
+  const right = new THREE.Vector3(Math.cos(theta), 0, -Math.sin(theta));
+  const toward = new THREE.Vector3(Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta));
+  const up = toward.clone().cross(right);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, toward));
+}
 export const VIEWS = {
-  start: { theta: START_VIEW.turn * DEG, phi: (90 - START_VIEW.tilt) * DEG },
-  top: { theta: 0, phi: TOP_PHI },
-  front: { theta: 0, phi: Math.PI / 2 },
-  side: { theta: Math.PI / 2, phi: Math.PI / 2 },
+  start: orient(START_VIEW.turn * DEG, (90 - START_VIEW.tilt) * DEG),
+  top: orient(0, 0),
+  front: orient(0, Math.PI / 2),
+  side: orient(Math.PI / 2, Math.PI / 2),
 };
+const X = new THREE.Vector3(1, 0, 0);
+const Y = new THREE.Vector3(0, 1, 0);
+const Z = new THREE.Vector3(0, 0, 1);
 const RADIUS = 1000; // camera distance; an orthographic camera only needs it out of the way
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -45,7 +57,7 @@ const linear = (t) => t;
 // How tall a box of height h stands with sep cubes between its layers
 const standing = (h, sep) => h + Math.max(0, h - 1) * sep;
 
-export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' }) {
+export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', palette = 'ocean' }) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -55,7 +67,12 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     note.textContent = "This computer can't show 3D. Try Chrome or Edge.";
     stage.append(note);
     const nothing = () => {};
-    return { ok: false, setShapes: nothing, setForceSolid: nothing, setView: nothing, turn: nothing, tilt: nothing, setUnits: nothing, setLabels: nothing, screenBox: () => null, build: () => null, grow: () => null, cancelBuild: nothing, style: 'cubes', building: false };
+    return {
+      ok: false, setShapes: nothing, setForceSolid: nothing, setView: nothing, turn: nothing, tilt: nothing, level: nothing,
+      setUnits: nothing, setLabels: nothing, setTheme: nothing, setPalette: nothing, screenBox: () => null,
+      build: () => null, grow: () => null, cancelBuild: nothing, pause: nothing, onPlay: nothing, onOrient: nothing,
+      style: 'cubes', building: false, paused: false,
+    };
   }
 
   renderer.setClearColor(0x000000, 0);
@@ -68,21 +85,13 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
   host.append(glowLayer, canvas, overlay);
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, RADIUS * 3);
-  const controls = new OrbitControls(camera, dragArea);
-  controls.enablePan = false;
-  controls.enableDamping = !reducedMotion();
-  controls.dampingFactor = 0.09;
-  controls.rotateSpeed = 0.9;
-  controls.zoomSpeed = 0.9;
-  controls.minPolarAngle = TOP_PHI;
-  controls.maxPolarAngle = Math.PI / 2; // down to the floor, never under the box
 
   const sceneCubes = new THREE.Scene();
   const sceneSolid = new THREE.Scene();
   const sceneInner = new THREE.Scene(); // the hidden block inside a ghosted solid
-  const palette = THEMES[theme];
-  const bg = backgroundColor(theme);
-  const accent = colorSet(theme, 'accent');
+  let bg = backgroundColor(theme);
+  let accent = colorSet(theme, palette, 'accent');
+  let floor = floorColor(theme, palette);
 
   let units = UNITS.units;
   let forceSolid = false;
@@ -96,13 +105,15 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
   let started = false;
   const items = new Map();
 
-  // The camera, as the turn (theta), the tilt from straight down (phi), zoom
-  // (pixels per unit) and the point it looks at.
-  const view = { theta: VIEWS.start.theta, phi: VIEWS.start.phi, zoom: 1, target: new THREE.Vector3() };
+  // The camera, as its orientation (q: any way at all, even upside-down),
+  // zoom (pixels per unit) and the point it looks at.
+  const view = { q: VIEWS.start.clone(), zoom: 1, target: new THREE.Vector3() };
   let goal = null;        // where the current camera move ends
   let camTween = null;
   let fitZoom = 1;
   let fittedTo = '';      // the bounds the camera last fitted
+  const zoomLimits = { min: 0, max: Infinity };
+  let turned = false;     // the camera moved since the last frame
 
   // ---------- Layout ----------
 
@@ -140,25 +151,14 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
 
   // ---------- Camera ----------
 
-  function readControls() {
-    view.theta = controls.getAzimuthalAngle();
-    view.phi = controls.getPolarAngle();
-    view.zoom = camera.zoom;
-    view.target.copy(controls.target);
-  }
-
   function applyView() {
-    controls._sphericalDelta?.set(0, 0, 0); // drop any leftover drag momentum
-    const { theta, phi, target } = view;
-    camera.position.set(
-      target.x + RADIUS * Math.sin(phi) * Math.sin(theta),
-      target.y + RADIUS * Math.cos(phi),
-      target.z + RADIUS * Math.sin(phi) * Math.cos(theta),
-    );
-    controls.target.copy(target);
+    camera.quaternion.copy(view.q);
+    camera.up.copy(Y).applyQuaternion(view.q);
+    camera.position.copy(Z).applyQuaternion(view.q).multiplyScalar(RADIUS).add(view.target);
     camera.zoom = view.zoom;
     camera.updateProjectionMatrix();
-    controls.update();
+    camera.updateMatrixWorld();
+    turned = true;
     dirty = true;
   }
 
@@ -167,26 +167,20 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     const diag = b ? b.max.distanceTo(b.min) : 1;
     const room = 2 * Math.min(layout.cx, layout.W - layout.cx, layout.cy, layout.H - layout.cy);
     const max = Math.max(fitZoom, Math.min(fitZoom * ZOOM.max, room / diag));
-    controls.minZoom = Math.min(fitZoom * ZOOM.min, camera.zoom);
-    controls.maxZoom = Math.max(max, camera.zoom);
+    zoomLimits.min = Math.min(fitZoom * ZOOM.min, view.zoom);
+    zoomLimits.max = Math.max(max, view.zoom);
   }
 
-  // Eases the camera to next ({ theta, phi, zoom, target }; any left out stay).
+  // Eases the camera to next ({ q, zoom, target }; any left out stay).
   function moveCamera(next, animate = true) {
-    if (camTween) camTween.cancel();
-    else readControls();
+    camTween?.cancel();
     camTween = null;
-    const from = { theta: view.theta, phi: view.phi, zoom: view.zoom, target: view.target.clone() };
-    let theta = next.theta ?? from.theta;
-    // Turn the short way round
-    theta = from.theta + ((((theta - from.theta + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI);
-    goal = { theta, phi: next.phi ?? from.phi, zoom: next.zoom ?? from.zoom, target: (next.target ?? from.target).clone() };
+    turner.stop();
+    const from = { q: view.q.clone(), zoom: view.zoom, target: view.target.clone() };
+    goal = { q: (next.q ?? from.q).clone(), zoom: next.zoom ?? from.zoom, target: (next.target ?? from.target).clone() };
     const to = goal;
-    controls.minZoom = 0;
-    controls.maxZoom = Infinity;
     const handle = tween(animate ? DURATION.camera : 0, (t) => {
-      view.theta = lerp(from.theta, to.theta, t);
-      view.phi = lerp(from.phi, to.phi, t);
+      view.q.slerpQuaternions(from.q, to.q, t); // the short way round
       view.zoom = from.zoom * (to.zoom / from.zoom) ** t;
       view.target.lerpVectors(from.target, to.target, t);
       applyView();
@@ -201,21 +195,34 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     camTween = handle.done ? null : handle;
   }
 
-  controls.addEventListener('start', () => {
-    // The teacher takes over: stop any eased move where it is
+  // The teacher turns or zooms by hand: any eased move stops where it is
+  function takeOver() {
     if (camTween) {
       camTween.cancel();
       camTween = null;
       goal = null;
     }
     setZoomLimits();
+  }
+  const turnQ = new THREE.Quaternion();
+  const axisV = new THREE.Vector3();
+  const turner = createTurnControls(dragArea, {
+    onStart: takeOver,
+    // Turning the box one way is turning the camera the other way around it
+    onTurn(axis, angle) {
+      turnQ.setFromAxisAngle(axisV.set(...axis), -angle);
+      view.q.multiply(turnQ).normalize();
+      applyView();
+    },
+    onZoom(factor) {
+      view.zoom = Math.min(zoomLimits.max, Math.max(zoomLimits.min, view.zoom * factor));
+      applyView();
+    },
   });
 
   // Where the camera is headed, or where it is.
   function aim() {
-    if (camTween && goal) return goal;
-    readControls();
-    return view;
+    return camTween && goal ? goal : view;
   }
 
   function goalBounds() {
@@ -231,28 +238,29 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
   }
 
   // Pixels per unit that make the shape fill its share of the stage in this view.
-  function zoomToFit(b, theta, phi) {
-    const right = [Math.cos(theta), 0, -Math.sin(theta)];
-    const up = [-Math.cos(phi) * Math.sin(theta), Math.sin(phi), -Math.cos(phi) * Math.cos(theta)];
+  function zoomToFit(b, q) {
+    const right = X.clone().applyQuaternion(q);
+    const up = Y.clone().applyQuaternion(q);
     const xs = [];
     const ys = [];
+    const p = new THREE.Vector3();
     for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
-      xs.push(x * right[0] + y * right[1] + z * right[2]);
-      ys.push(x * up[0] + y * up[1] + z * up[2]);
+      p.set(x, y, z);
+      xs.push(p.dot(right));
+      ys.push(p.dot(up));
     }
     const width = Math.max(1e-6, Math.max(...xs) - Math.min(...xs));
     const height = Math.max(1e-6, Math.max(...ys) - Math.min(...ys));
     return Math.min((FIT.width * layout.sw) / width, (FIT.height * layout.sh) / height);
   }
 
-  function refit(animate, orientation = aim()) {
+  function refit(animate, q = aim().q) {
     const b = goalBounds();
     if (!b) return;
-    const { theta, phi } = orientation;
     fittedTo = `${b.min.toArray()} ${b.max.toArray()}`;
-    fitZoom = zoomToFit(b, theta, phi);
+    fitZoom = zoomToFit(b, q);
     const target = b.min.clone().add(b.max).multiplyScalar(0.5);
-    moveCamera({ theta, phi, zoom: fitZoom, target }, animate);
+    moveCamera({ q, zoom: fitZoom, target }, animate);
   }
 
   function setView(name) {
@@ -260,45 +268,74 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     if (v) refit(true, v);
   }
 
+  // ← →: the box spins about its own up direction
   function turn(degrees) {
     const from = aim();
-    moveCamera({ theta: from.theta + degrees * DEG, phi: from.phi, zoom: from.zoom, target: from.target });
+    const q = new THREE.Quaternion().setFromAxisAngle(Y, degrees * DEG).multiply(from.q);
+    moveCamera({ q, zoom: from.zoom, target: from.target });
   }
 
+  // ↑ ↓: the box tips toward or away from the class, with no limit, so it
+  // can go all the way over
   function tilt(degrees) {
     const from = aim();
-    const phi = Math.min(Math.PI / 2, Math.max(TOP_PHI, from.phi - degrees * DEG));
-    moveCamera({ theta: from.theta, phi, zoom: from.zoom, target: from.target });
+    const q = from.q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(X, -degrees * DEG));
+    moveCamera({ q, zoom: from.zoom, target: from.target });
+  }
+
+  // Level: the box stands upright again, seen from the same side
+  function level() {
+    const q = aim().q;
+    const toward = Z.clone().applyQuaternion(q).toArray();
+    const up = Y.clone().applyQuaternion(q).toArray();
+    const { theta, phi } = levelView(toward, up);
+    refit(true, orient(theta, phi));
+  }
+
+  // Which way is up on screen, for the Level button: { angle, level }
+  const upCam = new THREE.Vector3();
+  const qInv = new THREE.Quaternion();
+  function orientation() {
+    upCam.copy(Y).applyQuaternion(qInv.copy(view.q).invert());
+    return upOnScreen(upCam.toArray());
+  }
+  let onOrient = () => {};
+  let lastOrient = '';
+  function reportOrientation() {
+    const o = orientation();
+    const key = `${o.angle.toFixed(3)} ${o.level}`;
+    if (key === lastOrient) return;
+    lastOrient = key;
+    onOrient(o);
   }
 
   // ---------- Shapes ----------
 
   function makeItem(id) {
-    const cubes = new CubeBox({ colors: colorSet(theme, 'normal'), accent, bg });
-    const solid = new SolidBox({ colors: colorSet(theme, 'normal'), accent });
+    const cubes = new CubeBox({ colors: colorSet(theme, palette, 'normal'), accent, bg });
+    const solid = new SolidBox({ colors: colorSet(theme, palette, 'normal'), accent });
     const inner = new SolidBox({ colors: accent, accent });
     sceneCubes.add(cubes.mesh);
     sceneSolid.add(solid.mesh);
     sceneInner.add(inner.mesh);
 
+    // The glows only show in the dark version (CSS hides them in the light one)
     const glow = document.createElement('div');
     glow.className = 'glow';
-    const floor = document.createElement('div');
-    floor.className = 'glow floor';
-    if (palette.floor) {
-      floor.style.setProperty('--c', palette.floor);
-      glowLayer.append(floor, glow);
-    }
+    const floorGlow = document.createElement('div');
+    floorGlow.className = 'glow floor';
+    if (floor) floorGlow.style.setProperty('--c', floor);
+    glowLayer.append(floorGlow, glow);
 
     const group = svg('g', { class: 'item' });
-    const dims = [0, 1, 2].map(() => {
+    const dims = ['len', 'wid', 'hgt'].map((kind) => {
       const line = svg('polyline', { class: 'dim-line' });
       const t1 = svg('polyline', { class: 'dim-line' });
       const t2 = svg('polyline', { class: 'dim-line' });
       const num = svg('tspan', { class: 'n' });
       const unit = svg('tspan');
       const text = svg('text', { class: 'dim-text', 'dominant-baseline': 'middle' }, num, unit);
-      const g = svg('g', { class: 'dim' }, line, t1, t2, text);
+      const g = svg('g', { class: `dim ${kind}` }, line, t1, t2, text);
       group.append(g);
       return { g, line, t1, t2, text, num, unit };
     });
@@ -309,7 +346,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     overlay.prepend(group);
 
     const item = {
-      id, cubes, solid, inner, glow, floor, group, dims, tag, tagRect, tagText,
+      id, cubes, solid, inner, glow, floor: floorGlow, group, dims, tag, tagRect, tagText,
       colors: null, labels: null, tagName: null,
       sep: 0, sepGoal: 0, sepTween: null,          // Separate layers
       ghost: 0, ghostGoal: 0, ghostTween: null,    // Hidden cubes
@@ -318,20 +355,52 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
       shown: { at: [0, 0, 0], size: [0, 0, 0] },
       fade: 0, fadeTween: null, shownTween: null, removing: false,
       // Which edges carry the labels (−1 or 1 for each choice), eased as the view turns
-      sel: { len: 1, wid: 1, hx: -1, hz: 1 },
+      sel: { len: 1, lenY: -1, wid: 1, widY: -1, hx: -1, hz: 1 },
+      vis: [1, 1, 1],
     };
     styleItem(item);
     return item;
   }
 
-  function setColors(item, name) {
-    if (item.colors === name) return;
+  function setColors(item, name, force = false) {
+    if (item.colors === name && !force) return;
     item.colors = name;
-    const set = colorSet(theme, name);
-    item.cubes.uniforms.uColors.value = set;
-    item.solid.uniforms.uColors.value = set;
-    const glowColor = palette[name]?.glow;
+    const set = colorSet(theme, palette, name);
+    const bands = banded(palette, name) ? 1 : 0;
+    for (const box of [item.cubes, item.solid]) {
+      box.uniforms.uColors.value = set;
+      box.uniforms.uAccent.value = accent;
+      box.uniforms.uBands.value = bands;
+    }
+    item.inner.uniforms.uColors.value = accent;
+    item.inner.uniforms.uAccent.value = accent;
+    item.cubes.uniforms.uBg.value = bg;
+    const glowColor = resolveSet(theme, palette, name).glow;
     if (glowColor) item.glow.style.setProperty('--c', glowColor);
+    if (floor) item.floor.style.setProperty('--c', floor);
+  }
+
+  // A new light or dark version, or a new box color: every box repaints at once
+  function recolor() {
+    bg = backgroundColor(theme);
+    accent = colorSet(theme, palette, 'accent');
+    floor = floorColor(theme, palette);
+    for (const item of items.values()) {
+      setColors(item, item.colors ?? 'normal', true);
+      styleItem(item);
+    }
+    dirty = true;
+    overlayBusy = true;
+  }
+  function setTheme(next) {
+    if (next === theme) return;
+    theme = next;
+    recolor();
+  }
+  function setPalette(next) {
+    if (next === palette) return;
+    palette = next;
+    recolor();
   }
 
   function setFade(item, to, animate, onDone) {
@@ -490,6 +559,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     const item = items.get(id);
     if (!item || item.removing) return null;
     cancelBuild(item);
+    playback.resume(); // a new build always plays
     const [l, w, h] = item.goal.size;
     const kind = style;
     const plan = buildTimeline([l, w, h], kind);
@@ -569,6 +639,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     if (!item || item.removing) return null;
     const from = item.shown.size[axis]; // how far it reaches now (the slice, or the whole box)
     cancelBuild(item);
+    playback.resume(); // a new reveal always plays
     const size = [...item.goal.size];
     const n = size[axis];
     const kind = style;
@@ -599,7 +670,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
           cubes.dropSlots(cubes.sliceSlots(axis, n0, size), ms(plan.drop), BUILD.dropHeight);
           reachTween?.cancel();
           const r0 = reach;
-          reachTween = tween(ms(plan.drop), (t) => { setReach(lerp(r0, slice.k, t)); dirty = true; });
+          reachTween = tween(ms(plan.drop), (t) => { setReach(lerp(r0, slice.k, t)); dirty = true; }, { play: true });
         });
         at(slice.land, () => {
           cubes.accentSlots(cubes.sliceSlots(axis, n0 - 1, size), 0, DURATION.small3d); // the one before goes back to normal
@@ -609,7 +680,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
       const last = plan.slices.length ? plan.slices[plan.slices.length - 1].land : plan.lead;
       at(last, () => cubes.accentLayer(null, 0, ms(BUILD.end)));
       // While the extra slices clear away, the outline shrinks back to the first
-      const shrink = tween(ms(plan.lead), (t) => { if (!reachTween) setReach(lerp(from, 1, t)); dirty = true; });
+      const shrink = tween(ms(plan.lead), (t) => { if (!reachTween) setReach(lerp(from, 1, t)); dirty = true; }, { play: true });
       item.growCleanup = () => { shrink.cancel(); reachTween?.cancel(); };
     } else {
       item.solidAccent = 1;
@@ -652,16 +723,42 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     item.build = run;
     run.tween = tween(duration, step, {
       easing: linear,
+      play: true,
       onDone: () => {
         if (item.build === run) endRun(item);
       },
     });
+    tellPlay();
     return run;
+  }
+
+  // ---------- Pause ----------
+
+  // Pause holds every build and reveal still (the cubes mid-fall too); the
+  // camera stays free, so the class can turn the box while it waits.
+  let onPlay = () => {};
+  let lastPlay = '';
+  const running = () => [...items.values()].some((i) => i.build);
+  function tellPlay() {
+    if (!running() && playback.paused) playback.resume(); // nothing left to hold
+    const state = { running: running(), paused: playback.paused };
+    const key = `${state.running} ${state.paused}`;
+    if (key === lastPlay) return;
+    lastPlay = key;
+    onPlay(state);
+  }
+  function pause(on = !playback.paused) {
+    if (on && !running()) return;
+    if (on) playback.pause();
+    else playback.resume();
+    dirty = true;
+    tellPlay();
   }
 
   // A build or grow is over: the box is drawn whole again.
   function endRun(item) {
     item.build = null;
+    queueMicrotask(tellPlay); // after the run's own 'done' or 'cancel' event
     item.clip = null;
     item.solidAccent = 0;
     item.growCleanup?.();
@@ -685,6 +782,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
   function cancelBuild(item) {
     const run = item.build;
     if (!run) return;
+    playback.resume(); // whatever was paused finishes now
     const from = item.solidAccent;
     run.tween?.cancel();
     endRun(item);
@@ -869,9 +967,10 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     lastOverlay = now;
     const glide = reducedMotion() ? 1 : 1 - Math.exp(-dt / 70);
     const { u } = layout;
-    const theta = controls.getAzimuthalAngle();
-    const phi = controls.getPolarAngle();
-    const toward = [Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta)];
+    const toward = Z.clone().applyQuaternion(camera.quaternion).toArray();
+    // The floor glow belongs under an upright box; it fades as the box tips over
+    upCam.copy(Y).applyQuaternion(qInv.copy(camera.quaternion).invert());
+    const upright = smooth(clamp01((upCam.y + 0.1) / 0.6));
     let busy = false;
     const placed = []; // where each box sits on screen, for the A and B tags
 
@@ -888,7 +987,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
       const center = toScreen(at[0] + size[0] / 2, at[1] + size[2] / 2, at[2] + size[1] / 2);
 
       // Glow behind the box and on the floor under it
-      if (palette.floor) {
+      if (floor) {
         // A thin rod seen on a diagonal fills little of its bounding box, so
         // its glow shrinks to match the area the shape really covers.
         const [l, w, h] = size;
@@ -903,28 +1002,38 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
         const fw = (maxX - minX) * 1.3 * fill;
         const fh = fw * 0.26;
         item.floor.style.transform = `translate(${base[0] - 50}px, ${base[1] + 18 * u - 50}px) scale(${fw / 100}, ${fh / 100})`;
-        item.floor.style.opacity = String(0.5 * item.fade);
+        item.floor.style.opacity = String(0.5 * item.fade * upright);
       }
 
-      // Side labels on the edges nearest the viewer
+      // Side labels go on edges of the outline, never across the box. Of the
+      // two outline edges along each side, a length or width label takes the
+      // one lower on screen and the height label the one further left, so
+      // they stay put in the usual views and still find room upside-down.
       const sel = item.sel;
+      const vis = item.vis; // which face of each pair the viewer sees: 1 the far-side face (right, top, front), -1 the near one
+      for (let i = 0; i < 3; i++) if (Math.abs(toward[i]) > 1e-3) vis[i] = Math.sign(toward[i]);
+      const side = (s, lo, len) => lo + ((s + 1) / 2) * len;
+      const [x0, y0, z0] = at;
+      const [l, w, h] = size;
+      const [sx, sy, sz] = vis;
+      const mid = (x, y, z) => toScreen(side(x, x0, l), side(y, y0, h), side(z, z0, w));
+      // Length edges run along x: pick y and z. Width edges along z: x and y. Height edges along y: x and z.
+      const lenLow = mid(0, -sy, sz)[1] >= mid(0, sy, -sz)[1];
+      const widLow = mid(sx, -sy, 0)[1] >= mid(-sx, sy, 0)[1];
+      const hLeft = mid(-sx, 0, sz)[0] <= mid(sx, 0, -sz)[0];
       const want = {
-        len: Math.abs(toward[2]) > 1e-3 ? Math.sign(toward[2]) : sel.len,
-        wid: Math.abs(toward[0]) > 1e-3 ? Math.sign(toward[0]) : sel.wid,
-        hx: Math.abs(Math.cos(theta)) > 1e-3 ? -Math.sign(Math.cos(theta)) : sel.hx,
-        hz: Math.abs(Math.sin(theta)) > 1e-3 ? Math.sign(Math.sin(theta)) : sel.hz,
+        lenY: lenLow ? -sy : sy, len: lenLow ? sz : -sz,
+        wid: widLow ? sx : -sx, widY: widLow ? -sy : sy,
+        hx: hLeft ? -sx : sx, hz: hLeft ? sz : -sz,
       };
       for (const key of Object.keys(sel)) {
         sel[key] += (want[key] - sel[key]) * glide;
         if (Math.abs(want[key] - sel[key]) > 0.002) busy = true;
         else sel[key] = want[key];
       }
-      const side = (s, lo, len) => lo + ((s + 1) / 2) * len;
-      const [x0, y0, z0] = at;
-      const [l, w, h] = size;
       const edges = [
-        [[x0, y0, side(sel.len, z0, w)], [x0 + l, y0, side(sel.len, z0, w)]],
-        [[side(sel.wid, x0, l), y0, z0], [side(sel.wid, x0, l), y0, z0 + w]],
+        [[x0, side(sel.lenY, y0, h), side(sel.len, z0, w)], [x0 + l, side(sel.lenY, y0, h), side(sel.len, z0, w)]],
+        [[side(sel.wid, x0, l), side(sel.widY, y0, h), z0], [side(sel.wid, x0, l), side(sel.widY, y0, h), z0 + w]],
         [[side(sel.hx, x0, l), y0, side(sel.hz, z0, w)], [side(sel.hx, x0, l), y0 + h, side(sel.hz, z0, w)]],
       ];
       const off = 26 * u;
@@ -947,7 +1056,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
         d.t1.setAttribute('points', `${fmt([A[0] - n[0] * tick, A[1] - n[1] * tick])} ${fmt([A[0] + n[0] * tick, A[1] + n[1] * tick])}`);
         d.t2.setAttribute('points', `${fmt([B[0] - n[0] * tick, B[1] - n[1] * tick])} ${fmt([B[0] + n[0] * tick, B[1] + n[1] * tick])}`);
         const anchor = n[0] > 0.42 ? 'start' : n[0] < -0.42 ? 'end' : 'middle';
-        const gap = anchor === 'middle' ? 28 * u : 14 * u;
+        const gap = anchor === 'middle' ? 34 * u : 16 * u;
         d.text.setAttribute('x', (mid[0] + n[0] * (off + gap)).toFixed(1));
         d.text.setAttribute('y', (mid[1] + n[1] * (off + gap)).toFixed(1));
         d.text.setAttribute('text-anchor', anchor);
@@ -967,8 +1076,8 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
   // "A" never sits on Box B. A tag eases from spot to spot, never jumps.
   function placeTags(placed, glide) {
     const { u } = layout;
-    const s = 40 * u;
-    const gap = 34 * u;
+    const s = 52 * u;
+    const gap = 44 * u;
     const half = s / 2 + 6 * u;
     const taken = [];
     let busy = false;
@@ -1003,7 +1112,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
       item.tagRect.setAttribute('y', (cy - s / 2).toFixed(1));
       item.tagRect.setAttribute('width', s.toFixed(1));
       item.tagRect.setAttribute('height', s.toFixed(1));
-      item.tagRect.setAttribute('rx', (10 * u).toFixed(1));
+      item.tagRect.setAttribute('rx', (13 * u).toFixed(1));
       item.tagText.setAttribute('x', cx.toFixed(1));
       item.tagText.setAttribute('y', cy.toFixed(1));
       item.tag.style.opacity = String(item.fade);
@@ -1027,18 +1136,22 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
       const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
       if (len > 1e-3) {
         visible = true;
+        // In the missing side's color: length, width or height
+        const kind = dir[0] ? 'len' : dir[2] ? 'wid' : 'hgt';
+        arrowGroup.setAttribute('class', `stage-arrow ${kind}`);
+        arrowQ.setAttribute('class', `stage-q ${kind}`);
         const { u } = layout;
         const d = [(p1[0] - p0[0]) / len, (p1[1] - p0[1]) / len];
-        const L = 120 * u;
-        const head = 12 * u;
+        const L = 130 * u;
+        const head = 14 * u;
         const e = [p0[0] + d[0] * L, p0[1] + d[1] * L];
         const back = [e[0] - d[0] * head, e[1] - d[1] * head];
         const nrm = [-d[1], d[0]];
         arrowShaft.setAttribute('points', `${fmt(p0)} ${fmt(e)}`);
         arrowTip.setAttribute('points', `${fmt([back[0] + nrm[0] * head, back[1] + nrm[1] * head])} ${fmt(e)} ${fmt([back[0] - nrm[0] * head, back[1] - nrm[1] * head])}`);
         const s = nrm[0] >= 0 ? 1 : -1; // put the "?" to the right of the arrow
-        arrowQ.setAttribute('x', (p0[0] + d[0] * L * 0.55 + nrm[0] * s * 30 * u).toFixed(1));
-        arrowQ.setAttribute('y', (p0[1] + d[1] * L * 0.55 + nrm[1] * s * 30 * u).toFixed(1));
+        arrowQ.setAttribute('x', (p0[0] + d[0] * L * 0.55 + nrm[0] * s * 44 * u).toFixed(1));
+        arrowQ.setAttribute('y', (p0[1] + d[1] * L * 0.55 + nrm[1] * s * 44 * u).toFixed(1));
       }
     }
     arrowGroup.style.opacity = visible ? '1' : '0';
@@ -1047,11 +1160,18 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
 
   // ---------- Frame loop ----------
 
+  let lastFrame = 0;
   onFrame((now) => {
+    const dt = lastFrame ? Math.min(50, now - lastFrame) : 16;
+    lastFrame = now;
     if (!started) return;
-    const moved = controls.update();
+    turner.update(dt); // a flick still turning
+    const moved = turned;
+    turned = false;
+    if (moved) reportOrientation();
     let busy = false;
-    for (const item of items.values()) busy = item.cubes.update(now) || busy;
+    const playNow = playback.now(now);
+    for (const item of items.values()) busy = item.cubes.update(playNow) || busy;
     // (a running build marks the stage dirty itself, every frame)
     const changed = dirty || moved || busy;
     dirty = false;
@@ -1068,8 +1188,8 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     const b = goalBounds();
     const o = aim();
     if (!b) return;
-    fitZoom = zoomToFit(b, o.theta, o.phi);
-    moveCamera({ theta: o.theta, phi: o.phi, zoom: o.zoom * (fitZoom / before), target: o.target }, false);
+    fitZoom = zoomToFit(b, o.q);
+    moveCamera({ q: o.q, zoom: o.zoom * (fitZoom / before), target: o.target }, false);
   };
   new ResizeObserver(onResize).observe(stage);
   addEventListener('resize', onResize);
@@ -1081,7 +1201,16 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     setView,
     turn,
     tilt,
+    level,
     setUnits,
+    setTheme,
+    setPalette,
+    pause,
+    // fn({ running, paused }) whenever a build starts or ends, or pauses
+    onPlay(fn) { onPlay = fn; lastPlay = ''; tellPlay(); },
+    // fn({ angle, level }) whenever the way up on screen changes
+    onOrient(fn) { onOrient = fn; reportOrientation(); },
+    get paused() { return playback.paused; },
     build,
     grow,
     setLabels,
@@ -1090,6 +1219,6 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     get building() { return [...items.values()].some((i) => i.build); },
     get style() { return style; },
     // For checks from the browser console
-    debug: { renderer, camera, controls, items, view },
+    debug: { renderer, camera, items, view },
   };
 }

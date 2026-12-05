@@ -20,7 +20,7 @@ export function createPredictMode({ stage, controls, out, timerEl, getSpeed, get
   const timer = createTimer(timerEl, controls.querySelector('[data-action="timer"]'));
   initSegmented(controls.querySelector('[data-seg="timer"]'), String(DEFAULTS.timer), (value) => timer.setLength(Number(value)));
 
-  const lines = createVolumeLines(out, getUnits);
+  const lines = createVolumeLines(out, getUnits, { ask: 'What is the volume?' });
   let revealed = false;
   let building = false;
   let active = false;
@@ -58,8 +58,6 @@ export function createPredictMode({ stage, controls, out, timerEl, getSpeed, get
 
   function onEvent(event) {
     if (!reducedMotion()) stopRise = sound.forBuild(event, stage.style) ?? stopRise;
-    // The numbers come back while their lines are faded out
-    if (event.type === 'base' || event.type === 'cancel') lines.mask(false);
     if (event.type === 'done' || event.type === 'cancel') stopBuild();
     lines.onBuild(event, () => {
       if (event.type === 'done' && !reducedMotion()) sound.chime();
@@ -131,29 +129,63 @@ export function createPredictMode({ stage, controls, out, timerEl, getSpeed, get
   };
 }
 
-// The countdown on the stage: a ring that empties smoothly, with the seconds
-// in the middle. A soft tick in each of the last seconds, a chime at zero. It
-// never reveals the answer by itself.
+// The countdown on the stage: a stopwatch with one segment per second around
+// its face and the time in the middle (0:30). Segments go out clockwise from
+// the top, each fading through its second. A soft tick in each of the last
+// seconds, a chime at zero. It never reveals the answer by itself.
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const CENTER = [100, 118];
+const RADIUS = 79;
+
+// The arc for segment i of n, clockwise from the top, with a small gap
+function segmentPath(i, n) {
+  const step = (2 * Math.PI) / n;
+  const gap = Math.min(step * 0.3, 0.09);
+  const a0 = i * step + gap / 2;
+  const a1 = (i + 1) * step - gap / 2;
+  const at = (a) => `${(CENTER[0] + RADIUS * Math.sin(a)).toFixed(2)} ${(CENTER[1] - RADIUS * Math.cos(a)).toFixed(2)}`;
+  return `M${at(a0)} A${RADIUS} ${RADIUS} 0 0 1 ${at(a1)}`;
+}
+
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 function createTimer(el, button) {
-  const ring = el.querySelector('.timer-ring');
+  const segs = el.querySelector('.timer-segs');
   const num = el.querySelector('.timer-num');
   let length = DEFAULTS.timer;
+  let paths = [];
   let startedAt = 0;
   let lastSecond = null;
   let stopFrames = null;
 
+  function makeSegments() {
+    paths = Array.from({ length }, (_, i) => {
+      const path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', segmentPath(i, length));
+      return path;
+    });
+    segs.replaceChildren(...paths);
+  }
+
   function paint(left) {
-    // Reduce motion: the ring steps once a second instead of gliding
-    const shown = reducedMotion() ? Math.ceil(left) : left;
-    ring.style.strokeDashoffset = String(-(1 - shown / length));
+    const gone = length - left; // seconds used up
+    paths.forEach((path, i) => {
+      // The segment for the second now passing fades out through it (or,
+      // with reduce motion, goes out all at once)
+      const fade = reducedMotion() ? (i < Math.floor(gone + 1e-6) ? 0 : 1) : Math.min(1, Math.max(0, i + 1 - gone));
+      path.classList.toggle('is-on', fade > 0);
+      path.style.opacity = fade > 0 && fade < 1 ? String(0.25 + 0.75 * fade) : '';
+    });
     const second = Math.ceil(left - 1e-6);
-    num.textContent = String(second);
+    num.textContent = clock(second);
+    el.classList.toggle('is-ending', stopFrames !== null && second <= TIMER_TICKS && second > 0);
     return second;
   }
 
   function setState(state) {
     el.classList.toggle('is-running', state === 'running');
     el.classList.toggle('is-done', state === 'done');
+    if (state !== 'running') el.classList.remove('is-ending');
     button.textContent = state === 'running' ? 'Stop' : 'Start';
     button.setAttribute('aria-pressed', String(state === 'running'));
   }
@@ -194,12 +226,14 @@ function createTimer(el, button) {
     else start();
   }
 
+  makeSegments();
   stop();
   return {
     toggle,
     stop,
     setLength(seconds) {
       length = seconds;
+      makeSegments();
       stop();
     },
   };

@@ -7,7 +7,7 @@
 import { DEFAULTS, DIFFICULTY, SPEEDS } from '../config.js';
 import { randomBox, randomInt, sameBox, skipCount } from '../math.js';
 import { reducedMotion } from '../anim.js';
-import { h, readSides, createReadout, answerMark, initSegmented, plural } from '../ui.js';
+import { h, readSides, createReadout, initSegmented, plural, prompt, workRow, card, DIMS, SIDE_WORDS } from '../ui.js';
 import * as sound from '../sound.js';
 
 const AXES = { length: 0, width: 1, height: 2 };
@@ -27,17 +27,23 @@ export function createMissingMode({ stage, controls, out, getSpeed, getUnits, ge
   // ---------- The lines ----------
 
   const r = createReadout(out, getUnits);
-  const mark = answerMark(r.num('m'), ' ', r.word((v, u) => plural(v.m, ...u.side)));
-  const count = r.step(h('p', { class: 'line quiet' }), 'count');
+  // "What is the height?", the side's name in its color
+  const askSide = h('span', { class: 'side-word' });
+  const answerLabel = h('span', {});
+  const answer = card({ label: answerLabel, value: r.num('m'), unit: r.word((v, u) => plural(v.m, ...u.side)), kind: 'answer is-off' });
+  const count = h('span');
+  // The known sides, and the answer again at the end of the division
+  const s1 = r.num('s1');
+  const s2 = r.num('s2');
+  const missingNum = r.num('m');
   out.append(
-    h('div', { class: 'out' },
-      h('p', { class: 'line' }, 'V = ', r.num('V'), ' ', r.word((v, u) => plural(v.V, ...u.volume))),
-      r.step(h('p', { class: 'line' }, r.word((v) => (v.axis === 2 ? 'Base' : 'Layer')), ': ',
-        r.num('s1'), ' × ', r.num('s2'), ' = ', r.num('S'), ' ', r.word((v) => plural(v.S, 'cube', 'cubes'))), 'slice'),
-      count),
-    h('div', { class: 'out' },
-      r.step(h('p', { class: 'eq' }, r.num('V'), ' ÷ ', r.num('S'), ' = ', r.num('m')), 'div'),
-      r.step(h('p', { class: 'result' }, 'Missing side: ', mark), 'answer')),
+    prompt('What is the ', askSide, '?'),
+    card({ label: 'Volume', value: r.num('V'), unit: r.word((v, u) => plural(v.V, ...u.volume)), kind: 'given' }),
+    answer,
+    h('div', { class: 'work-list' },
+      r.step(workRow(r.word((v) => (v.axis === 2 ? 'Base' : 'One layer')), s1, ' × ', s2, ' = ', r.num('S')), 'slice'),
+      r.step(workRow('Skip count', count), 'count'),
+      r.step(workRow('Divide', r.num('V'), ' ÷ ', r.num('S'), ' = ', missingNum), 'div')),
   );
 
   let axis = pickAxis(DEFAULTS.missingWhich);
@@ -57,6 +63,26 @@ export function createMissingMode({ stage, controls, out, getSpeed, getUnits, ge
     const s = sides();
     const [s1, s2] = s.filter((_, i) => i !== axis);
     return { axis, V: s[0] * s[1] * s[2], s1, s2, S: s1 * s2, m: s[axis] };
+  }
+
+  // The question, the answer card and the known sides wear the sides' colors
+  function paintSides() {
+    const known = [0, 1, 2].filter((i) => i !== axis);
+    askSide.textContent = SIDE_WORDS[axis];
+    askSide.className = `side-word ${DIMS[axis]}`;
+    answerLabel.textContent = SIDE_WORDS[axis][0].toUpperCase() + SIDE_WORDS[axis].slice(1);
+    answerLabel.className = DIMS[axis];
+    s1.className = `n ${DIMS[known[0]]}`;
+    s2.className = `n ${DIMS[known[1]]}`;
+    missingNum.className = `n ${DIMS[axis]}`;
+  }
+
+  // The answer card reads "?" until the reveal finishes
+  const answerValue = answer.querySelector('.card-value');
+  const answerParts = [...answerValue.childNodes];
+  const answerQ = h('span', { class: 'n' }, '?');
+  function maskAnswer(on) {
+    answerValue.replaceChildren(...(on ? [answerQ] : answerParts));
   }
 
   function clearTimers() {
@@ -98,7 +124,7 @@ export function createMissingMode({ stage, controls, out, getSpeed, getUnits, ge
     r.set(v, animate);
     count.textContent = skipCount(v.S, v.m);
     r.show(true);
-    mark.classList.remove('is-off');
+    answer.classList.remove('is-off');
   }
 
   // Before Reveal: the volume, the known sides, and a "?" for the missing one
@@ -108,9 +134,12 @@ export function createMissingMode({ stage, controls, out, getSpeed, getUnits, ge
     clearTimers();
     revealed = false;
     steppers.forEach((s, i) => s.setHidden(i === axis));
+    paintSides();
     r.set(values());
+    r.mask(false);
     r.show(true, false);
-    mark.classList.add('is-off');
+    maskAnswer(true);
+    answer.classList.add('is-off');
     if (active) showStage();
   }
 
@@ -129,17 +158,18 @@ export function createMissingMode({ stage, controls, out, getSpeed, getUnits, ge
       if (!quiet && stage.style === 'cubes') sound.thump();
     } else if (event.type === 'done') {
       stopGrow();
-      // Then the division, and the answer gets the highlighter
+      // Then the division, and the highlighter fills the answer card
       const stagger = quiet ? 0 : 170;
       timers.push(setTimeout(() => r.show(['div']), stagger));
-      timers.push(setTimeout(() => r.show(['answer']), 2 * stagger));
       timers.push(setTimeout(() => {
-        mark.classList.remove('is-off');
+        maskAnswer(false);
+        answer.classList.remove('is-off');
         if (!quiet) sound.chime();
       }, 2 * stagger + (quiet ? 0 : 120)));
     } else if (event.type === 'cancel') {
       stopGrow();
       stage.setLabels('main', labels);
+      maskAnswer(false);
       showRevealed(true);
     }
   }
@@ -156,8 +186,8 @@ export function createMissingMode({ stage, controls, out, getSpeed, getUnits, ge
     // The whole box, its missing side counting up as the slices stack
     stage.setShapes([{ id: 'main', at: [0, 0, 0], size: s, labels: s.map((x, i) => (i === axis ? 1 : x)) }]);
     r.set(v);
-    r.show(['div', 'answer'], false);
-    mark.classList.add('is-off');
+    r.show(['div'], false);
+    answer.classList.add('is-off');
     count.textContent = skipCount(v.S, 1);
     r.show(['slice', 'count']);
     r.fit();
@@ -203,6 +233,7 @@ export function createMissingMode({ stage, controls, out, getSpeed, getUnits, ge
       if (growing) stage.cancelBuild();
       if (revealed) {
         showStage();
+        maskAnswer(false);
         showRevealed(true);
       } else {
         r.set(values(), true);

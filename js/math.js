@@ -84,6 +84,29 @@ export function viewDepth([x, y, z], turn, tilt) {
   return x * Math.sin(t) * Math.cos(p) + y * Math.sin(p) + z * Math.cos(t) * Math.cos(p);
 }
 
+// Level: the upright view closest to how the box is seen now. toward is the
+// direction from the box to the viewer and up is the screen's up direction,
+// both in the box's coordinates (y up). It keeps the turn; a view from below
+// becomes the same tilt from above. Returns { theta, phi } (radians) for a
+// turn toward the right side and a tilt down from straight above.
+export function levelView([tx, ty, tz], [ux, , uz]) {
+  const theta = Math.abs(ty) < 0.999 ? Math.atan2(tx, tz) : Math.atan2(-ux, -uz);
+  let phi = Math.acos(Math.max(-1, Math.min(1, ty)));
+  if (phi > Math.PI / 2) phi = Math.PI - phi;
+  return { theta, phi };
+}
+
+// Which way "up" points on screen. up is the box's up direction seen from the
+// camera: x right, y up, z toward the viewer. angle is in radians, 0 straight
+// up, positive leaning right. level is true for an upright view from above
+// (straight down counts).
+export function upOnScreen([x, y, z]) {
+  const flat = Math.hypot(x, y);
+  const angle = flat < 1e-3 ? 0 : Math.atan2(x, y);
+  const level = z > -0.02 && (flat < 0.05 || Math.abs(angle) < (1.5 * Math.PI) / 180);
+  return { angle, level };
+}
+
 // 1000000 -> "1,000,000"
 export function formatNumber(n) {
   const sign = n < 0 ? '-' : '';

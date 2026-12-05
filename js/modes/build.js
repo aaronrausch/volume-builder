@@ -1,15 +1,15 @@
 // Build mode: change the sides, run the build, separate the layers, show the
 // hidden cubes, and keep the equations in the right column in step.
 //
-// Equation lines always keep their space (no layout shift); they fade in and
-// out. When a side changes, the numbers count to their new values. During a
-// build the lines appear in order: the base, a running count of layers, then
-// V = l × w × h one step per line, then V = B × h.
+// The right column always keeps its space (no layout shift); its parts fade
+// in and out. When a side changes, the numbers count to their new values.
+// During a build the Volume card counts every cube as it lands, the base and
+// layer lines appear in step, and the highlighter fills the card at the end.
 
 import { LAYERS_MAX, LAYER_GAP, SPEEDS } from '../config.js';
 import { volume, hiddenCount } from '../math.js';
 import { reducedMotion } from '../anim.js';
-import { readSides, createVolumeLines, h } from '../ui.js';
+import { readSides, createVolumeLines, card, h } from '../ui.js';
 import * as sound from '../sound.js';
 
 export function createBuildMode({ stage, controls, out, getSpeed, getUnits }) {
@@ -28,10 +28,10 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits }) {
 
   const lines = createVolumeLines(out, getUnits);
   const r = lines.readout;
-  const someHidden = h('span', {}, 'From the start view: ', r.num('seen'), ' cubes you can see, ', r.num('hid'), ' hidden.');
-  const noneHidden = h('span', {}, 'No hidden cubes.');
-  const hiddenNote = r.step(h('p', { class: 'note' }, someHidden), 'hidden');
-  out.append(hiddenNote);
+  // Hidden cubes: how many show from the start view, and how many hide inside
+  out.append(r.step(h('div', { class: 'card-pair' },
+    card({ label: 'Seen', value: r.num('seen') }),
+    card({ label: 'Hidden', value: r.num('hid'), kind: 'accent' })), 'hidden'));
 
   const sides = () => readSides(sidesBox);
 
@@ -39,7 +39,6 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits }) {
     const [l, w, hh] = sides();
     const hid = hiddenCount(l, w, hh);
     r.set({ seen: volume(l, w, hh) - hid, hid }, animate);
-    hiddenNote.replaceChildren(hid > 0 ? someHidden : noneHidden);
     r.show(['hidden'], hidden);
   }
 

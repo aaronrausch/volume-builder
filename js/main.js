@@ -1,9 +1,10 @@
 // Starts the app, switches modes, handles shortcuts and saves settings.
 // Each mode lives in its own file in modes/ and keeps its own box.
 
-import { MODES, STORAGE_KEY, DEFAULTS, UNITS, DIFFICULTY } from './config.js';
-import { renderSides, renderSidesAB, initSegmented, isTyping, fitWidth } from './ui.js';
+import { MODES, STORAGE_KEY, DEFAULTS, UNITS, DIFFICULTY, THEME_NAMES, PALETTES, PALETTE_NAMES } from './config.js';
+import { renderSides, renderSidesAB, initSegmented, isTyping, fitWidth, FIT_LINES, h } from './ui.js';
 import { createStage } from './scene.js';
+import { cssColors, swatch } from './shading.js';
 import { createBuildMode } from './modes/build.js';
 import { createPredictMode } from './modes/predict.js';
 import { createHuntMode } from './modes/hunt.js';
@@ -14,17 +15,16 @@ import * as sound from './sound.js';
 const params = new URLSearchParams(location.search);
 // `?worst` fills every number with the largest values, to check that the layout holds.
 const WORST = params.has('worst');
-// `?theme=light` shows the warm paper colors instead of the dark theme.
-const THEME = params.get('theme') === 'light' ? 'light' : 'dark';
-document.documentElement.dataset.theme = THEME;
 
-const SAVED_DEFAULTS = { units: 'units', speed: 'normal', draw: 'auto', muted: false, mode: 'build' };
+const SAVED_DEFAULTS = { units: 'units', speed: 'normal', draw: 'auto', muted: false, mode: 'build', theme: 'dark', palette: 'ocean' };
 
 function loadSettings() {
   try {
     const settings = { ...SAVED_DEFAULTS, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') };
     if (!MODES.includes(settings.mode)) settings.mode = 'build';
     if (!UNITS[settings.units]) settings.units = 'units';
+    if (!THEME_NAMES.includes(settings.theme)) settings.theme = 'dark';
+    if (!PALETTES[settings.palette]) settings.palette = 'ocean';
     return settings;
   } catch {
     return { ...SAVED_DEFAULTS };
@@ -40,6 +40,83 @@ function saveSettings() {
 }
 
 const settings = loadSettings();
+// `?theme=light` (or dark) opens in that version, for checks
+if (THEME_NAMES.includes(params.get('theme'))) settings.theme = params.get('theme');
+
+// ---------- Light or dark, and the box colors ----------
+
+const root = document.documentElement;
+function paintPage() {
+  root.dataset.theme = settings.theme;
+  for (const [name, value] of Object.entries(cssColors(settings.theme, settings.palette))) root.style.setProperty(name, value);
+  for (const item of paletteItems) item.querySelector('.pal-dot').style.background = swatch(settings.theme, item.dataset.value);
+}
+
+const themeBtn = document.getElementById('theme');
+function showTheme() {
+  const next = settings.theme === 'dark' ? 'Light mode' : 'Dark mode';
+  themeBtn.setAttribute('aria-label', next);
+  themeBtn.title = `${next} (D)`;
+}
+function setTheme(next) {
+  settings.theme = next;
+  saveSettings();
+  paintPage();
+  showTheme();
+  stage.setTheme(next);
+}
+themeBtn.addEventListener('click', () => setTheme(settings.theme === 'dark' ? 'light' : 'dark'));
+
+// The color menu: one gradient dot per palette. It stays open while the
+// teacher tries colors; Escape, a click outside or the button closes it.
+const paletteBtn = document.getElementById('palette-btn');
+const paletteMenu = document.getElementById('palette-menu');
+const paletteItems = PALETTE_NAMES.map((name) => {
+  const item = h('button', { class: 'pal-btn', role: 'menuitemradio', 'data-value': name, 'aria-checked': 'false' },
+    h('span', { class: 'pal-dot', 'aria-hidden': 'true' }), h('span', {}, PALETTES[name].name));
+  item.addEventListener('click', () => setPalette(name));
+  return item;
+});
+paletteMenu.append(...paletteItems);
+function setPalette(next) {
+  settings.palette = next;
+  saveSettings();
+  for (const item of paletteItems) item.setAttribute('aria-checked', String(item.dataset.value === next));
+  paintPage();
+  stage.setPalette(next);
+}
+let menuTimer = null;
+function toggleMenu(open = paletteMenu.hidden) {
+  clearTimeout(menuTimer);
+  paletteBtn.setAttribute('aria-expanded', String(open));
+  if (open) {
+    paletteMenu.hidden = false;
+    requestAnimationFrame(() => paletteMenu.classList.add('is-open'));
+    (paletteItems.find((i) => i.dataset.value === settings.palette) ?? paletteItems[0]).focus({ preventScroll: true });
+  } else {
+    paletteMenu.classList.remove('is-open');
+    menuTimer = setTimeout(() => { paletteMenu.hidden = true; }, 160);
+  }
+}
+paletteBtn.addEventListener('click', () => toggleMenu());
+document.addEventListener('pointerdown', (event) => {
+  if (!paletteMenu.hidden && !event.target.closest('.palette')) toggleMenu(false);
+});
+paletteMenu.addEventListener('keydown', (event) => {
+  const i = paletteItems.indexOf(document.activeElement);
+  const cols = 3;
+  const move = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[event.key];
+  if (move && i >= 0) {
+    event.preventDefault();
+    event.stopPropagation();
+    paletteItems[(i + move + paletteItems.length) % paletteItems.length].focus();
+  } else if (event.key === 'Escape') {
+    event.stopPropagation();
+    toggleMenu(false);
+    paletteBtn.focus();
+  }
+});
+
 const nums = (text) => text.split(',').map(Number);
 // `?box=12,12,12` starts Build with that box, for checking sizes.
 const BOX = params.get('box')?.split(',').map(Number);
@@ -115,7 +192,7 @@ sound.unlock();
 
 // ---------- Math lines fit the right rail ----------
 
-const fitMath = () => document.querySelectorAll('.rail-right :is(.eq-stack, .line, .eq, .result, .progress)').forEach(fitWidth);
+const fitMath = () => document.querySelectorAll(`.rail-right :is(${FIT_LINES})`).forEach(fitWidth);
 new ResizeObserver(fitMath).observe(document.querySelector('.rail-right'));
 
 // ---------- Stage ----------
@@ -125,10 +202,38 @@ const stage = createStage({
   stage: document.getElementById('stage'),
   dragArea: document.getElementById('stage-drag'),
   solidTag: document.getElementById('solid-tag'),
-  theme: THEME,
+  theme: settings.theme,
+  palette: settings.palette,
 });
 stage.setUnits(UNITS[settings.units]);
 stage.setForceSolid(settings.draw === 'solid');
+setPalette(settings.palette);
+showTheme();
+
+// ---------- Pause and Level, on either side of the view buttons ----------
+
+// Pause shows only while a build or reveal runs. It holds the cubes in the
+// air and the sounds too, so the class can talk mid-build (and turn the box).
+const pauseBtn = document.getElementById('pause');
+stage.onPlay(({ running, paused }) => {
+  pauseBtn.disabled = !running;
+  pauseBtn.classList.toggle('is-hidden', !running);
+  pauseBtn.classList.toggle('is-paused', paused);
+  pauseBtn.setAttribute('aria-label', paused ? 'Play' : 'Pause');
+  pauseBtn.title = paused ? 'Play (P)' : 'Pause (P)';
+  sound.setPaused(paused);
+});
+pauseBtn.addEventListener('click', () => stage.pause());
+
+// Level: its arrow always points the way the box's top faces on screen, and
+// it lights up once the box is turned off its feet. A click stands it upright.
+const levelBtn = document.getElementById('level');
+const levelGlyph = levelBtn.querySelector('.level-glyph');
+stage.onOrient(({ angle, level }) => {
+  levelGlyph.style.transform = `rotate(${angle}rad)`;
+  levelBtn.classList.toggle('is-tilted', !level);
+});
+levelBtn.addEventListener('click', () => stage.level());
 
 // ---------- Modes ----------
 
@@ -209,6 +314,13 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     return;
   }
+  // In the color menu, Space and Enter pick the color under focus
+  if ((key === ' ' || key === 'Enter') && event.target.closest?.('.popover')) return;
+  if (key === 'Escape' && !paletteMenu.hidden) {
+    toggleMenu(false);
+    event.preventDefault();
+    return;
+  }
   const modeKeys = modes[currentMode()].keys;
   let handled = true;
   if (/^[1-5]$/.test(key)) {
@@ -221,6 +333,16 @@ document.addEventListener('keydown', (event) => {
     if (!event.repeat) modeKeys[key]?.();
   } else if (key === 'm') {
     mute.click();
+  } else if (key === 'p') {
+    stage.pause();
+  } else if (key === 'u') {
+    stage.level();
+  } else if (key === 'd') {
+    themeBtn.click();
+  } else if (key === 'c') {
+    // The next box color (Shift+C goes back)
+    const i = PALETTE_NAMES.indexOf(settings.palette);
+    setPalette(PALETTE_NAMES[(i + (event.shiftKey ? -1 : 1) + PALETTE_NAMES.length) % PALETTE_NAMES.length]);
   } else if (key === '0') {
     stage.setView('start');
   } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
@@ -237,8 +359,9 @@ document.addEventListener('keydown', (event) => {
   if (handled) event.preventDefault();
 });
 // A focused button would otherwise click itself when Space comes back up
+// (except in the color menu, where Space picks the color under focus)
 document.addEventListener('keyup', (event) => {
-  if (event.key === ' ' && !isTyping()) event.preventDefault();
+  if (event.key === ' ' && !isTyping() && !event.target.closest?.('.popover')) event.preventDefault();
 });
 
 setMode(params.get('mode') || settings.mode);
