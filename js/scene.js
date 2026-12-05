@@ -2,18 +2,20 @@
 // wheel or pinch to zoom, eased view moves, auto-fit, the cubes-or-solid
 // crossfade, the soft glow, and the side labels drawn as a crisp overlay.
 //
-// A shape is { id, at: [x, y, z], size: [l, w, h], colors, labels, tag }:
+// A shape is { id, at: [x, y, z], size: [l, w, h], colors, labels, tag, sep, ghost }:
 //   at      the corner nearest the origin; x runs along the length, y up, z along the width
 //   colors  'normal' | 'accent' | 'highlight'
 //   labels  [l, w, h], each a number, '?' or null (no line); or null for no labels
 //   tag     'A' | 'B' for Composite
+//   sep     space between layers, in cubes (Separate layers); 0 when joined
+//   ghost   true to show the hidden cubes inside a see-through box (Hidden cubes)
 // An arrow is { at: [x, y, z], dir: [x, y, z] }: the Missing side "?" arrow.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CUBE_LIMIT, DURATION, START_VIEW, THEMES, MAX_PIXEL_RATIO, UNITS, FIT, ZOOM, GRID_MIN_PX } from './config.js';
-import { sideLabel, formatNumber } from './math.js';
-import { tween, onFrame, reducedMotion, lerp } from './anim.js';
+import { CUBE_LIMIT, DURATION, START_VIEW, THEMES, MAX_PIXEL_RATIO, UNITS, FIT, ZOOM, GRID_MIN_PX, LAYERS_MAX, BUILD } from './config.js';
+import { sideLabel, formatNumber, buildTimeline } from './math.js';
+import { tween, onFrame, reducedMotion, lerp, ease } from './anim.js';
 import { CubeBox } from './cubes.js';
 import { SolidBox } from './solid.js';
 import { colorSet, backgroundColor } from './shading.js';
@@ -38,6 +40,10 @@ function svg(tag, attrs = {}, ...children) {
 
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const smooth = (t) => t * t * (3 - 2 * t);
+const linear = (t) => t;
+// How tall a box of height h stands with sep cubes between its layers
+const standing = (h, sep) => h + Math.max(0, h - 1) * sep;
 
 export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' }) {
   let renderer;
@@ -49,7 +55,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     note.textContent = "This computer can't show 3D. Try Chrome or Edge.";
     stage.append(note);
     const nothing = () => {};
-    return { ok: false, setShapes: nothing, setForceSolid: nothing, setView: nothing, turn: nothing, tilt: nothing, setUnits: nothing };
+    return { ok: false, setShapes: nothing, setForceSolid: nothing, setView: nothing, turn: nothing, tilt: nothing, setUnits: nothing, build: () => null, cancelBuild: nothing, style: 'cubes' };
   }
 
   renderer.setClearColor(0x000000, 0);
@@ -73,6 +79,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
 
   const sceneCubes = new THREE.Scene();
   const sceneSolid = new THREE.Scene();
+  const sceneInner = new THREE.Scene(); // the hidden block inside a ghosted solid
   const palette = THEMES[theme];
   const bg = backgroundColor(theme);
   const accent = colorSet(theme, 'accent');
@@ -95,6 +102,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
   let goal = null;        // where the current camera move ends
   let camTween = null;
   let fitZoom = 1;
+  let fittedTo = '';      // the bounds the camera last fitted
 
   // ---------- Layout ----------
 
@@ -123,9 +131,11 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     const scale = Math.max(layout.u, 0.6) * layout.dpr;
     item.cubes.uniforms.uEdgePx.value = (theme === 'dark' ? 0.85 : 1.1) * scale;
     item.cubes.uniforms.uEdgeAlpha.value = theme === 'dark' ? 0.78 : 1;
-    item.solid.uniforms.uEdgePx.value = (theme === 'dark' ? 1.1 : 1.4) * scale;
-    item.solid.uniforms.uLinePx.value = Math.max(1, layout.dpr * Math.max(layout.u, 0.7));
-    item.solid.uniforms.uMinPx.value = GRID_MIN_PX * layout.dpr;
+    for (const solid of [item.solid, item.inner]) {
+      solid.uniforms.uEdgePx.value = (theme === 'dark' ? 1.1 : 1.4) * scale;
+      solid.uniforms.uLinePx.value = Math.max(1, layout.dpr * Math.max(layout.u, 0.7));
+      solid.uniforms.uMinPx.value = GRID_MIN_PX * layout.dpr;
+    }
   }
 
   // ---------- Camera ----------
@@ -213,9 +223,9 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     if (!live.length) return null;
     const min = new THREE.Vector3(Infinity, Infinity, Infinity);
     const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
-    for (const { goal: g } of live) {
+    for (const { goal: g, sepGoal } of live) {
       min.min(new THREE.Vector3(g.at[0], g.at[1], g.at[2]));
-      max.max(new THREE.Vector3(g.at[0] + g.size[0], g.at[1] + g.size[2], g.at[2] + g.size[1]));
+      max.max(new THREE.Vector3(g.at[0] + g.size[0], g.at[1] + standing(g.size[2], sepGoal), g.at[2] + g.size[1]));
     }
     return { min, max };
   }
@@ -239,6 +249,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     const b = goalBounds();
     if (!b) return;
     const { theta, phi } = orientation;
+    fittedTo = `${b.min.toArray()} ${b.max.toArray()}`;
     fitZoom = zoomToFit(b, theta, phi);
     const target = b.min.clone().add(b.max).multiplyScalar(0.5);
     moveCamera({ theta, phi, zoom: fitZoom, target }, animate);
@@ -264,9 +275,11 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
 
   function makeItem(id) {
     const cubes = new CubeBox({ colors: colorSet(theme, 'normal'), accent, bg });
-    const solid = new SolidBox({ colors: colorSet(theme, 'normal') });
+    const solid = new SolidBox({ colors: colorSet(theme, 'normal'), accent });
+    const inner = new SolidBox({ colors: accent, accent });
     sceneCubes.add(cubes.mesh);
     sceneSolid.add(solid.mesh);
+    sceneInner.add(inner.mesh);
 
     const glow = document.createElement('div');
     glow.className = 'glow';
@@ -296,8 +309,11 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     overlay.prepend(group);
 
     const item = {
-      id, cubes, solid, glow, floor, group, dims, tag, tagRect, tagText,
+      id, cubes, solid, inner, glow, floor, group, dims, tag, tagRect, tagText,
       colors: null, labels: null, tagName: null,
+      sep: 0, sepGoal: 0, sepTween: null,          // Separate layers
+      ghost: 0, ghostGoal: 0, ghostTween: null,    // Hidden cubes
+      build: null, clip: null, solidAccent: 0,     // a running build
       goal: { at: [0, 0, 0], size: [0, 0, 0] },
       shown: { at: [0, 0, 0], size: [0, 0, 0] },
       fade: 0, fadeTween: null, shownTween: null, removing: false,
@@ -347,17 +363,30 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
   function removeItem(item, animate) {
     if (item.removing) return;
     item.removing = true;
+    cancelBuild(item);
     item.cubes.setSize([0, 0, 0], animate && solidMix < 1);
     setFade(item, 0, animate, () => {
       if (!item.removing) return;
       items.delete(item.id);
       sceneCubes.remove(item.cubes.mesh);
       sceneSolid.remove(item.solid.mesh);
+      sceneInner.remove(item.inner.mesh);
       item.cubes.dispose();
       item.solid.dispose();
+      item.inner.dispose();
       item.glow.remove();
       item.floor.remove();
       item.group.remove();
+      dirty = true;
+    });
+  }
+
+  // Eases item[key] to `to` (Separate layers, Hidden cubes).
+  function easeValue(item, key, to, animate) {
+    item[`${key}Tween`]?.cancel();
+    const from = item[key];
+    item[`${key}Tween`] = tween(animate ? DURATION.layers : 0, (t) => {
+      item[key] = lerp(from, to, t);
       dirty = true;
     });
   }
@@ -386,9 +415,13 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
       item.tagName = shape.tag ?? null;
       labelText(item);
 
-      // Size and place: the solid, labels and glow ease to the new box
+      // A new size or drawing style ends a running build first
       const moved = !same(item.goal.at, shape.at);
-      if (moved || !same(item.goal.size, shape.size)) {
+      const resized = !same(item.goal.size, shape.size);
+      if (item.build && (moved || resized || nextStyle !== style)) cancelBuild(item);
+
+      // Size and place: the solid, labels and glow ease to the new box
+      if (moved || resized) {
         item.goal = { at: [...shape.at], size: [...shape.size] };
         item.shownTween?.cancel();
         const from = { at: [...item.shown.at], size: [...item.shown.size] };
@@ -402,8 +435,19 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
         });
       }
       // Cubes only exist up to the cube limit. While hidden they jump; while showing they scale.
-      if (shape.size.every((v) => v <= CUBE_LIMIT)) item.cubes.setSize(shape.size, animate && solidMix < 1);
+      if (!item.build && shape.size.every((v) => v <= CUBE_LIMIT)) item.cubes.setSize(shape.size, animate && solidMix < 1);
       if (isNew) setFade(item, 1, animate);
+
+      const sep = shape.size[2] <= LAYERS_MAX ? (shape.sep ?? 0) : 0;
+      if (sep !== item.sepGoal) {
+        item.sepGoal = sep;
+        easeValue(item, 'sep', sep, animate);
+      }
+      const ghost = shape.ghost ? 1 : 0;
+      if (ghost !== item.ghostGoal) {
+        item.ghostGoal = ghost;
+        easeValue(item, 'ghost', ghost, animate);
+      }
     }
 
     if (nextStyle !== style) {
@@ -422,8 +466,114 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
       started = true;
       refit(false, VIEWS.start);
     } else {
-      refit(animate);
+      // Only a new outline moves the camera, so a teacher's zoom survives a toggle
+      const b = goalBounds();
+      if (b && `${b.min.toArray()} ${b.max.toArray()}` !== fittedTo) refit(animate);
     }
+    dirty = true;
+  }
+
+  // ---------- Build ----------
+
+  // Runs the build animation for one shape (section 3.3 of the spec), at a
+  // speed multiplier (2 is twice as slow). onEvent gets, in order:
+  //   { type: 'land', count }   cubes landed in the base
+  //   { type: 'base' }          the base layer is finished
+  //   { type: 'rise', ms }      the solid starts rising (it takes ms)
+  //   { type: 'layer', k }      layer k landed (or the solid's top passed it)
+  //   { type: 'done' }, or { type: 'cancel' } if it ends early
+  // Returns { cancel() }; a new size, style or build also ends it.
+  function build({ id = 'main', speed = 1, onEvent = () => {} } = {}) {
+    const item = items.get(id);
+    if (!item || item.removing) return null;
+    cancelBuild(item);
+    const [l, w, h] = item.goal.size;
+    const kind = style;
+    const plan = buildTimeline([l, w, h], kind);
+    const ms = (seconds) => seconds * 1000 * speed;
+    const actions = [];
+    const at = (time, run) => actions.push({ time, run });
+
+    if (kind === 'cubes') {
+      item.cubes.clear(ms(plan.lead));
+      const baseCells = plan.base.flatMap((b) => b.cells);
+      for (const b of plan.base) {
+        at(plan.lead + b.start, () => item.cubes.dropCells(b.cells, 0, ms(plan.drop), BUILD.dropHeight));
+        at(plan.lead + b.start + plan.drop, () => onEvent({ type: 'land', count: b.cells.length }));
+      }
+      at(plan.lead + plan.baseEnd, () => onEvent({ type: 'base' }));
+      for (const layer of plan.layers) {
+        at(plan.lead + layer.start, () => item.cubes.dropCells(baseCells, layer.k - 1, ms(plan.drop), BUILD.dropHeight));
+        at(plan.lead + layer.land, () => {
+          item.cubes.accentLayer(layer.k - 2, 0, DURATION.small3d); // the layer below goes back to normal
+          onEvent({ type: 'layer', k: layer.k });
+        });
+      }
+      const last = plan.lead + (plan.layers.length ? plan.layers[plan.layers.length - 1].land : plan.baseEnd);
+      at(last, () => item.cubes.accentLayer(null, 0, ms(BUILD.end)));
+    } else {
+      const riseAt = plan.lead + plan.base;
+      at(plan.lead, () => { item.solidAccent = 1; });
+      at(riseAt, () => onEvent({ type: 'base' }));
+      if (plan.rise > 0) at(riseAt, () => onEvent({ type: 'rise', ms: ms(plan.rise) }));
+    }
+    at(plan.total, () => onEvent({ type: 'done' }));
+    actions.sort((a, b) => a.time - b.time);
+
+    let next = 0;
+    let nextLayer = 2;
+    const run = { cancel: () => cancelBuild(item), onEvent };
+    const step = (t) => {
+      const now = t * plan.total; // seconds into the build, at Normal speed
+      while (next < actions.length && actions[next].time <= now + 1e-9) actions[next++].run();
+      if (kind === 'solid') {
+        const { lead, base, rise } = plan;
+        if (now < lead) {
+          item.clip = { lo: [0, 0, 0], hi: [l, h * (1 - ease(now / lead)), w] }; // the old solid sinks away
+        } else if (now < lead + base) {
+          const u = smooth((now - lead) / base); // the base slab sweeps from front to back
+          item.clip = { lo: [0, 0, w * (1 - u)], hi: [l, Math.min(1, h), w] };
+        } else if (now < lead + base + rise) {
+          const top = 1 + (h - 1) * smooth((now - lead - base) / rise);
+          item.clip = { lo: [0, 0, 0], hi: [l, top, w] };
+          while (nextLayer <= h && top >= nextLayer - 1e-6) onEvent({ type: 'layer', k: nextLayer++ });
+        } else {
+          while (nextLayer <= h) onEvent({ type: 'layer', k: nextLayer++ });
+          item.clip = null;
+          item.solidAccent = 1 - clamp01((now - lead - base - rise) / BUILD.end);
+        }
+      }
+      dirty = true;
+    };
+    run.tween = tween(ms(plan.total), step, {
+      easing: linear,
+      onDone: () => {
+        if (item.build !== run) return;
+        item.build = null;
+        item.clip = null;
+        item.solidAccent = 0;
+        dirty = true;
+      },
+    });
+    if (!run.tween.done) item.build = run;
+    return run;
+  }
+
+  // Ends a build early: everything eases into its finished place.
+  function cancelBuild(item) {
+    const run = item.build;
+    if (!run) return;
+    item.build = null;
+    run.tween.cancel();
+    run.onEvent({ type: 'cancel' });
+    item.cubes.settle();
+    item.clip = null;
+    const from = item.solidAccent;
+    tween(DURATION.small3d, (t) => {
+      if (item.build) return;
+      item.solidAccent = from * (1 - t);
+      dirty = true;
+    });
     dirty = true;
   }
 
@@ -446,18 +596,39 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     const top = Math.max(1, ...live.map((i) => i.shown.at[1] + i.shown.size[2]));
     for (const item of live) {
       const { at, size } = item.shown;
-      item.cubes.uniforms.uOffset.value.set(at[0], at[1], at[2]);
-      item.cubes.uniforms.uTop.value = top;
+      const [l, w, h] = size.map((v) => Math.max(v, 1e-3));
+      const layered = item.sep > 1e-4 || item.sepGoal > 0;
+      const cu = item.cubes.uniforms;
+      cu.uOffset.value.set(at[0], at[1], at[2]);
+      cu.uTop.value = top;
+      cu.uSep.value = item.sep;
+      cu.uGhost.value = item.ghost;
+      const clip = item.clip ?? { lo: [0, 0, 0], hi: [l, h, w] };
       item.solid.uniforms.uOffset.value.set(at[0], at[1], at[2]);
-      item.solid.uniforms.uSize.value.set(Math.max(size[0], 1e-3), Math.max(size[2], 1e-3), Math.max(size[1], 1e-3));
       item.solid.uniforms.uTop.value = top;
+      item.solid.uniforms.uAccentMix.value = item.solidAccent;
+      item.solid.uniforms.uGhost.value = item.ghost;
+      item.solid.setShape(clip.lo, clip.hi, layered ? Math.ceil(h) : 0, item.sep);
+      // The hidden block: everything but the top layer, front row and right column
+      item.inner.uniforms.uOffset.value.set(at[0], at[1], at[2]);
+      item.inner.uniforms.uTop.value = top;
+      item.inner.setShape([0, 0, 0], [l - 1, h - 1, w - 1], layered ? Math.ceil(h - 1) : 0, item.sep);
     }
 
     renderer.setRenderTarget(null);
     renderer.clear(true, true, true);
     const m = solidMix;
+    const ghosting = live.some((i) => i.ghost > 0.001);
+    if (ghosting) {
+      // Hidden cubes: the hidden part solid, then the rest as see-through ghosts.
+      // (No crossfade here: the style that is mostly showing is drawn.)
+      if (m >= 0.5) drawGhostSolids(live);
+      else drawGhostCubes(live);
+      return;
+    }
+    for (const item of live) item.solid.mesh.visible = true;
     if (m > 0.001) {
-      for (const item of live) item.solid.uniforms.uAlpha.value = m * item.fade;
+      for (const item of live) item.solid.setPass('normal', m * item.fade);
       renderer.render(sceneSolid, camera);
     }
     if (m < 0.999) {
@@ -473,6 +644,31 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
         renderer.render(sceneCubes, camera);
       }
     }
+  }
+
+  function drawGhostCubes(live) {
+    for (const pass of ['solid', 'ghost-depth', 'ghost']) {
+      for (const item of live) item.cubes.setPass(pass);
+      renderer.render(sceneCubes, camera);
+    }
+  }
+
+  function drawGhostSolids(live) {
+    const ghosts = live.filter((i) => i.ghost > 0.001);
+    for (const item of live) {
+      item.inner.mesh.visible = item.ghost > 0.001;
+      item.inner.setPass('normal');
+      item.solid.mesh.visible = item.ghost <= 0.001;
+      item.solid.setPass('normal', item.fade);
+    }
+    renderer.render(sceneInner, camera);
+    renderer.render(sceneSolid, camera);
+    for (const item of live) item.solid.mesh.visible = ghosts.includes(item);
+    for (const pass of ['ghost-depth', 'ghost']) {
+      for (const item of ghosts) item.solid.setPass(pass, item.fade);
+      renderer.render(sceneSolid, camera);
+    }
+    for (const item of live) item.solid.mesh.visible = true;
   }
 
   // ---------- Overlay: glow, side labels, A/B tags, the "?" arrow ----------
@@ -506,7 +702,8 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     let busy = false;
 
     for (const item of items.values()) {
-      const { at, size } = item.shown;
+      const { at } = item.shown;
+      const size = [item.shown.size[0], item.shown.size[1], standing(item.shown.size[2], item.sep)];
       const pts = corners(at, size);
       const xs = pts.map((p) => p[0]);
       const ys = pts.map((p) => p[1]);
@@ -646,6 +843,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     const moved = controls.update();
     let busy = false;
     for (const item of items.values()) busy = item.cubes.update(now) || busy;
+    // (a running build marks the stage dirty itself, every frame)
     const changed = dirty || moved || busy;
     dirty = false;
     if (changed) draw();
@@ -675,6 +873,8 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     turn,
     tilt,
     setUnits,
+    build,
+    cancelBuild: (id = 'main') => { const item = items.get(id); if (item) cancelBuild(item); },
     get style() { return style; },
     // For checks from the browser console
     debug: { renderer, camera, controls, items, view },

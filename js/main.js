@@ -1,12 +1,14 @@
-// Starts the app, switches modes and saves settings.
-// So far: the page shell and the 3D stage. Each mode's stage shows the box
-// from its side controls; the modes themselves come in Phases 3 and 4.
+// Starts the app, switches modes, handles shortcuts and saves settings.
+// Build mode lives in modes/build.js. The other modes come in Phase 4; until
+// then their stage shows the box from their side controls.
 
 import { MODES, STORAGE_KEY, DEFAULTS, UNITS, HUNT_MAX } from './config.js';
 import { boxesWithVolume } from './math.js';
 import { renderSides, renderSidesAB, stepper, initSegmented, isTyping, fitWidth, readSides } from './ui.js';
 import { boxThumb } from './modes/hunt.js';
 import { createStage } from './scene.js';
+import { createBuildMode } from './modes/build.js';
+import * as sound from './sound.js';
 
 const params = new URLSearchParams(location.search);
 // `?worst` fills every number with the largest values, to check that the layout holds.
@@ -89,6 +91,8 @@ units.addEventListener('change', () => {
   settings.units = units.value;
   saveSettings();
   stage.setUnits(UNITS[settings.units]);
+  buildMode.setUnits();
+  units.blur(); // so the shortcuts work again right away
 });
 
 const mute = document.getElementById('mute');
@@ -99,10 +103,13 @@ function showMute() {
 }
 mute.addEventListener('click', () => {
   settings.muted = !settings.muted;
+  sound.setMuted(settings.muted);
   showMute();
   saveSettings();
 });
 showMute();
+sound.setMuted(settings.muted);
+sound.unlock();
 
 // ---------- Hunt shelf (sample content for the layout) ----------
 
@@ -126,8 +133,7 @@ if (WORST) {
 
 // ---------- Math lines fit the right rail ----------
 
-const mathLines = document.querySelectorAll('.rail-right :is(.eq-stack, .line, .eq, .result)');
-const fitMath = () => mathLines.forEach(fitWidth);
+const fitMath = () => document.querySelectorAll('.rail-right :is(.eq-stack, .line, .eq, .result, .note)').forEach(fitWidth);
 new ResizeObserver(fitMath).observe(document.querySelector('.rail-right'));
 
 // ---------- Stage ----------
@@ -141,6 +147,14 @@ const stage = createStage({
 });
 stage.setUnits(UNITS[settings.units]);
 stage.setForceSolid(settings.draw === 'solid');
+
+const buildMode = createBuildMode({
+  stage,
+  controls: document.querySelector('.rail-left [data-mode="build"]'),
+  out: document.querySelector('[data-out="build"]'),
+  getSpeed: () => settings.speed,
+  getUnits: () => UNITS[settings.units],
+});
 
 const sidesOf = (mode) => readSides(document.querySelector(`[data-sides="${mode}"]`));
 const AXES = { length: 0, width: 1, height: 2 };
@@ -184,11 +198,19 @@ function sceneFor(mode) {
 }
 
 function showStage() {
-  const { shapes, arrow } = sceneFor(document.body.dataset.mode);
+  const mode = document.body.dataset.mode;
+  if (mode === 'build') {
+    buildMode.enter();
+    return;
+  }
+  const { shapes, arrow } = sceneFor(mode);
   stage.setShapes(shapes, { arrow });
 }
 
-document.addEventListener('side-change', showStage);
+document.addEventListener('side-change', () => {
+  if (document.body.dataset.mode === 'build') buildMode.onSides();
+  else showStage();
+});
 
 for (const button of document.querySelectorAll('.views button')) {
   button.addEventListener('click', () => stage.setView(button.dataset.value));
@@ -201,6 +223,7 @@ const modeTabs = initSegmented(modeSeg, settings.mode, (mode) => setMode(mode));
 
 function setMode(mode) {
   if (!MODES.includes(mode)) return;
+  if (document.body.dataset.mode === 'build' && mode !== 'build') buildMode.leave();
   document.body.dataset.mode = mode;
   if (modeTabs.value !== mode) modeTabs.set(mode);
   for (const pane of document.querySelectorAll('.mode-pane')) {
@@ -211,27 +234,81 @@ function setMode(mode) {
   showStage();
 }
 
+// ---------- Shortcut sheet ----------
+
+const sheet = document.getElementById('sheet');
+let sheetTimer = null;
+let sheetOpen = false;
+function toggleSheet(open = !sheetOpen) {
+  clearTimeout(sheetTimer);
+  sheetOpen = open;
+  if (open) {
+    sheet.hidden = false;
+    requestAnimationFrame(() => sheet.classList.add('is-open'));
+  } else {
+    sheet.classList.remove('is-open');
+    sheetTimer = setTimeout(() => { sheet.hidden = true; }, 160);
+  }
+}
+sheet.addEventListener('click', (event) => {
+  if (!event.target.closest('.sheet-card')) toggleSheet(false);
+});
+
+// ---------- Keyboard ----------
+
+// Clicks a button in the current mode's controls, if it's there and usable.
+function press(selector) {
+  const button = document.querySelector(`.rail-left .mode-pane.is-active ${selector}`);
+  if (button && !button.disabled) button.click();
+}
+
 document.addEventListener('keydown', (event) => {
   if (isTyping() || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (/^[1-5]$/.test(event.key)) {
-    setMode(MODES[Number(event.key) - 1]);
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  // While the sheet is open, keys only close it (it fades out, but keys work at once)
+  if (sheetOpen) {
+    if (key === '?' || key === '/' || key === 'Escape') toggleSheet(false);
     event.preventDefault();
-  } else if (event.key === 'm' || event.key === 'M') {
+    return;
+  }
+  const mode = document.body.dataset.mode;
+  let handled = true;
+  if (/^[1-5]$/.test(key)) {
+    setMode(MODES[Number(key) - 1]);
+  } else if (key === ' ') {
+    // Space always means Build (or Reveal), never "press the focused button"
+    if (!event.repeat) {
+      if (mode === 'build') buildMode.build();
+      else press('[data-action="reveal"], [data-action="build"]');
+    }
+  } else if (key === 'l') {
+    if (mode === 'build') buildMode.toggleLayers();
+    else press('[data-toggle="split"]');
+  } else if (key === 'x') {
+    if (mode === 'build') buildMode.toggleHidden();
+  } else if (key === 'm') {
     mute.click();
-  } else if (event.key === '0') {
+  } else if (key === '0') {
     stage.setView('start');
-  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-    stage.turn(event.key === 'ArrowRight' ? -15 : 15);
-    event.preventDefault();
-  } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-    stage.tilt(event.key === 'ArrowUp' ? 10 : -10);
-    event.preventDefault();
-  } else if (event.key === 's' || event.key === 'S') {
+  } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    stage.turn(key === 'ArrowRight' ? -15 : 15);
+  } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+    stage.tilt(key === 'ArrowUp' ? 10 : -10);
+  } else if (key === 's') {
     segs.draw?.set(settings.draw === 'solid' ? 'auto' : 'solid');
     settings.draw = segs.draw.value;
     saveSettings();
     stage.setForceSolid(settings.draw === 'solid');
+  } else if (key === '?' || key === '/') {
+    toggleSheet(true);
+  } else {
+    handled = false;
   }
+  if (handled) event.preventDefault();
+});
+// A focused button would otherwise click itself when Space comes back up
+document.addEventListener('keyup', (event) => {
+  if (event.key === ' ' && !isTyping()) event.preventDefault();
 });
 
 setMode(params.get('mode') || settings.mode);

@@ -6,6 +6,7 @@ export const MAX_SIDE = 100;    // Largest side the controls allow
 export const MIN_SIDE = 1;
 export const HUNT_MAX = 1000;   // Largest Hunt target volume
 export const LAYERS_MAX = 24;   // Above this height, "Separate layers" is hidden
+export const LAYER_GAP = 0.5;   // Separate layers: the gap between layers, in cubes
 
 // Motion: one easing curve and a small set of durations (milliseconds)
 export const EASE = [0.22, 1, 0.36, 1];
@@ -19,13 +20,19 @@ export const DURATION = {
   count: 400,      // numbers counting to a new value
 };
 
-// Build animation (seconds at Normal speed)
+// Build animation (seconds at Normal speed). See buildTimeline in math.js.
 export const BUILD = {
-  oneAtATimeMax: 30,     // bases with this many cubes or fewer drop one cube at a time
-  baseSeconds: [2, 4],   // cube base layer takes about this long
+  oneAtATimeMax: 30,     // bases with this many cubes or fewer drop one cube at a time; bigger ones, one row at a time
+  baseSpread: 3,         // the base's drops are spread over about this long...
+  itemGap: [0.12, 0.5],  // ...with this much time between drops, so the base takes about 2 to 4 s
+  drop: 0.4,             // one cube or layer falling into place
+  dropHeight: 1.2,       // how far above its place it starts, in cubes
   layerGap: 0.6,         // time between layers, before shrinking for tall boxes
-  solidBaseSeconds: 1,   // solid: the base slab sweeps across the floor
-  solidRiseSeconds: [2, 4],
+  lead: 0.25,            // the old box clears away first
+  end: 0.4,              // the accent color fades back at the end
+  solidBase: 1,          // solid: the base slab sweeps across the floor
+  solidRisePerLayer: 0.2,
+  solidRise: [2, 4],     // the solid rises to full height in this long, however tall
   maxSeconds: 8,         // no build runs longer than this at Normal speed
 };
 export const SPEEDS = { slow: 2, normal: 1, fast: 0.4 }; // multiplies every build time

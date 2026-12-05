@@ -5,32 +5,59 @@
 // apart on screen, then every 5, then every 10, with every 10th line a little
 // stronger. Spacing is measured on screen, per pixel, so faces seen at a steep
 // angle drop to a coarser grid on their own and never show moiré.
+//
+// It can also draw just part of the box (uLo to uHi, for the build's sweep and
+// rise), one slab per layer (Separate layers), in the accent color, or as a
+// see-through ghost (Hidden cubes).
 
 import * as THREE from 'three';
-import { GRID_MIN_PX, GRID_OPACITY } from './config.js';
+import { GRID_MIN_PX, GRID_OPACITY, LAYERS_MAX } from './config.js';
 import { FACE_GLSL } from './shading.js';
 
 const vertexShader = /* glsl */ `
+  attribute float aLayer;   // which slab, when drawn as layers
   uniform vec3 uOffset;
-  uniform vec3 uSize;
+  uniform vec3 uLo;         // the part of the box to draw, in units from its corner
+  uniform vec3 uHi;
+  uniform float uLayered;   // 1: one slab per layer
+  uniform float uSep;       // extra space under each layer
   uniform float uTop;
-  varying vec3 vCoord;   // position inside the box, in units from its corner
+  varying vec3 vCoord;      // position inside the box, in units from its corner
+  varying vec3 vLo;
+  varying vec3 vHi;
   varying vec3 vNormal;
   varying float vT;
 
   void main() {
-    vec3 local = (position + 0.5) * uSize;
-    vec3 p = uOffset + local;
+    vec3 lo = uLo;
+    vec3 hi = uHi;
+    float lift = 0.0;
+    if (uLayered > 0.5) {
+      lo.y = max(lo.y, aLayer);
+      hi.y = min(hi.y, aLayer + 1.0);
+      lift = aLayer * uSep;
+    } else if (aLayer > 0.5) {
+      hi.y = lo.y;
+    }
+    vec3 span = hi - lo;
+    if (min(span.x, min(span.y, span.z)) < 1e-4) {
+      gl_Position = vec4(0.0, 0.0, 2.0, 1.0); // nothing to draw
+      return;
+    }
+    vec3 local = mix(lo, hi, position + 0.5);
     vCoord = local;
+    vLo = lo;
+    vHi = hi;
     vNormal = normal;
-    vT = clamp(p.y / uTop, 0.0, 1.0);
-    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+    vT = clamp((uOffset.y + local.y) / uTop, 0.0, 1.0);
+    gl_Position = projectionMatrix * viewMatrix * vec4(uOffset + local + vec3(0.0, lift, 0.0), 1.0);
   }
 `;
 
 const fragmentShader = /* glsl */ `
   uniform vec3 uColors[7];
-  uniform vec3 uSize;
+  uniform vec3 uAccent[7];
+  uniform float uAccentMix;
   uniform float uEdgePx;
   uniform float uEdgeAlpha;
   uniform float uLinePx;
@@ -38,7 +65,11 @@ const fragmentShader = /* glsl */ `
   uniform float uGridAlpha;
   uniform float uGridStrong;
   uniform float uAlpha;
+  uniform float uGhost;
+  uniform float uGhostPass;
   varying vec3 vCoord;
+  varying vec3 vLo;
+  varying vec3 vHi;
   varying vec3 vNormal;
   varying float vT;
   ${FACE_GLSL}
@@ -67,40 +98,55 @@ const fragmentShader = /* glsl */ `
 
   void main() {
     vec3 n = abs(vNormal);
-    vec2 c; vec2 size;
-    if (n.y > 0.5) { c = vCoord.xz; size = uSize.xz; }
-    else if (n.z > 0.5) { c = vCoord.xy; size = uSize.xy; }
-    else { c = vCoord.zy; size = uSize.zy; }
+    vec2 c; vec2 lo; vec2 hi;
+    if (n.y > 0.5) { c = vCoord.xz; lo = vLo.xz; hi = vHi.xz; }
+    else if (n.z > 0.5) { c = vCoord.xy; lo = vLo.xy; hi = vHi.xy; }
+    else { c = vCoord.zy; lo = vLo.zy; hi = vHi.zy; }
     vec2 fw = fwidth(c);
     vec2 gx = dFdx(c);
     vec2 gy = dFdy(c);
     vec2 across = sqrt(gx * gx + gy * gy); // true spacing on slanted faces
 
-    vec3 col = faceColor(uColors, vNormal, vT);
-    vec3 edge = uColors[6];
+    vec3 col = mix(faceColor(uColors, vNormal, vT), faceColor(uAccent, vNormal, vT), uAccentMix);
+    vec3 edge = mix(uColors[6], uAccent[6], uAccentMix);
+    vec3 sideLo = mix(uColors[4], uAccent[4], uAccentMix);
     float grid = max(gridAxis(c.x, across.x), gridAxis(c.y, across.y));
     // Dark theme edges are light, so on a pale face (the lit top) the grid
     // switches to the darker side color to stay visible.
     vec3 luma = vec3(0.2126, 0.7152, 0.0722);
     float pale = smoothstep(0.55, 0.8, dot(col, luma)) * step(0.5, dot(edge, luma));
-    vec3 lineCol = mix(edge, uColors[4], pale);
-    col = mix(col, lineCol, grid);
-    float border = borderLine(min(c, size - c), fw, uEdgePx) * uEdgeAlpha;
+    col = mix(col, mix(edge, sideLo, pale), grid);
+    float border = borderLine(min(c - lo, hi - c), fw, uEdgePx) * uEdgeAlpha;
     col = mix(col, edge, border);
-    gl_FragColor = vec4(col * uAlpha, uAlpha);
+    float a = uAlpha;
+    if (uGhostPass > 0.5) a *= mix(mix(1.0, 0.13, uGhost), mix(1.0, 0.5, uGhost), border);
+    gl_FragColor = vec4(col * a, a);
   }
 `;
 
 export class SolidBox {
-  constructor({ colors }) {
+  constructor({ colors, accent }) {
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.index = box.index;
+    for (const name of ['position', 'normal', 'uv']) geometry.setAttribute(name, box.getAttribute(name));
+    geometry.setAttribute('aLayer', new THREE.InstancedBufferAttribute(Float32Array.from({ length: LAYERS_MAX }, (_, i) => i), 1));
+    geometry.instanceCount = 1;
+    this.geometry = geometry;
+
     this.material = new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader,
       uniforms: {
         uOffset: { value: new THREE.Vector3() },
-        uSize: { value: new THREE.Vector3(1, 1, 1) },
+        uLo: { value: new THREE.Vector3() },
+        uHi: { value: new THREE.Vector3(1, 1, 1) },
+        uLayered: { value: 0 },
+        uSep: { value: 0 },
         uTop: { value: 1 },
         uColors: { value: colors },
+        uAccent: { value: accent },
+        uAccentMix: { value: 0 },
         uEdgePx: { value: 1 },
         uEdgeAlpha: { value: 0.9 },
         uLinePx: { value: 1 },
@@ -108,14 +154,48 @@ export class SolidBox {
         uGridAlpha: { value: GRID_OPACITY },
         uGridStrong: { value: Math.min(1, GRID_OPACITY * 1.6) },
         uAlpha: { value: 1 },
+        uGhost: { value: 0 },
+        uGhostPass: { value: 0 },
       },
       blending: THREE.NoBlending,
     });
-    this.mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.material);
+    this.mesh = new THREE.Mesh(geometry, this.material);
     this.mesh.frustumCulled = false;
   }
 
   get uniforms() { return this.material.uniforms; }
+
+  // Draws the part of the box from lo to hi ([x, y, z] in units), as one piece
+  // or as slabs one layer tall with sep units between them.
+  setShape(lo, hi, layers, sep) {
+    const u = this.material.uniforms;
+    u.uLo.value.set(lo[0], lo[1], lo[2]);
+    u.uHi.value.set(hi[0], hi[1], hi[2]);
+    const layered = layers > 0;
+    u.uLayered.value = layered ? 1 : 0;
+    u.uSep.value = sep;
+    this.geometry.instanceCount = layered ? Math.min(LAYERS_MAX, layers) : 1;
+  }
+
+  // 'normal' (opaque), 'ghost-depth' (depth only) or 'ghost' (blended see-through).
+  setPass(pass, alpha = 1) {
+    const m = this.material;
+    m.colorWrite = pass !== 'ghost-depth';
+    m.depthWrite = pass !== 'ghost';
+    m.depthFunc = THREE.LessEqualDepth;
+    m.uniforms.uGhostPass.value = pass === 'ghost' ? 1 : 0;
+    if (pass === 'ghost') {
+      m.blending = THREE.CustomBlending;
+      m.blendEquation = THREE.AddEquation;
+      m.blendSrc = THREE.OneFactor;
+      m.blendDst = THREE.OneMinusSrcAlphaFactor;
+      m.blendSrcAlpha = THREE.OneFactor;
+      m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+    } else {
+      m.blending = THREE.NoBlending;
+    }
+    m.uniforms.uAlpha.value = alpha;
+  }
 
   dispose() {
     this.mesh.geometry.dispose();

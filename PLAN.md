@@ -8,7 +8,8 @@ Drafted 2026-12-04 from `SPEC.md`. `SPEC.md` stays the source of truth; this fil
 |---|---|
 | 1. Foundation and layout shell | Done 2026-12-04. Redesigned the same day after your review, and you approved the dark look |
 | 2. The 3D stage | Done 2026-12-05 |
-| 3 to 6 | Not started |
+| 3. Build mode | Done 2026-12-05 |
+| 4 to 6 | Not started |
 
 **Redesign (2026-12-04).** You found the first layout awful: buttons out of line, huge clunky text, and the picture stuck on the left. It isn't beautiful or elegant. Following your concept art, the 3D picture is now centered, with a narrow column of controls on the left and the equations on the right. Text is small and quiet, and the look is dark and glowing. SPEC §1, §2, §3.4, §4, §5 and §10 now describe this. Dark is the default. The light "paper" version stays behind `?theme=light`.
 
@@ -35,9 +36,22 @@ Drafted 2026-12-04 from `SPEC.md`. `SPEC.md` stays the source of truth; this fil
 - Labels: a side whose edge is shorter than about 18 px on screen hides its label (for example the 1-unit sides of a 100 × 1 × 1 rod).
 - Speed, measured on this Mac (M1 Pro) at 3840 × 2160 pixels: 12 × 12 × 12 cubes take 3.1 ms to draw, the 100 × 100 × 100 solid 2.6 ms. 60 fps allows 16.7 ms. Not yet tried on a school laptop or Chromebook.
 - No shimmer: the grid was checked at the start view, near the top, at eye level and turned, in a small window and at 1920 × 1080. With an orthographic camera every line on a face has the same spacing, so a level fades evenly across the whole face.
-- Not wired yet: the equations don't follow the side numbers (Phase 3), nor do hold-to-repeat and typing (Phase 3), nor the mode behaviors (Phase 4). Composite and Missing side already draw their shapes.
+- Not wired yet in Phase 2: the equations following the side numbers, hold-to-repeat and typing (all done in Phase 3), and the mode behaviors (Phase 4). Composite and Missing side already draw their shapes.
 - Dev addresses: `?box=13,12,12` sets the sides, `?view=top` (or `front`, `side`) turns the view, `?theme=light` shows the light version.
 - How it was checked: screenshots from headless Chrome with software WebGL (`--use-angle=swiftshader --enable-unsafe-swiftshader --force-prefers-reduced-motion`), one at a time, since parallel runs time out. The in-app browser has reduce motion on, so the animations (crossfade, cubes growing in, view turns) were checked in headless Chrome on the GPU (`--use-angle=metal`) by grabbing the 3D canvas from inside the page on each frame. It held 17 ms frames throughout.
+
+**Phase 3 notes**
+
+- New files: `js/modes/build.js` (Build mode: buttons, equation lines, sounds in step with the build) and `js/sound.js` (every sound, made with Web Audio). `buildTimeline` in `math.js` plans each build as plain numbers, so the tests check that no build runs past 8 s.
+- Build timing at Normal speed (`BUILD` in `config.js`): cubes start ¼ s after you press Build. The base takes 3 s spread over its cubes (or rows), each one dropping in 0.4 s with a slight settle. Layers then land 0.6 s apart, or closer when that would pass 8 s. A 4 × 3 × 3 build takes 5 s; 12 × 12 × 12 takes 8 s. A solid sinks into the floor, the pink base slab sweeps front to back in 1 s, then the solid rises for 2 to 4 s.
+- The final lines come in one after another after the build (0.17 s apart), then the highlighter sweeps across the answer.
+- Changing a side during a build stops it, and the box eases straight to its new finished size. Pressing Build again starts over. Leaving Build mode mid-build finishes it at once.
+- Build turns Hidden cubes off first, so the class watches the cubes drop. Separate layers stays on if it was on, and the layers drop in apart.
+- When the height goes past 24, the layers join and the Separate layers button folds away, with Hidden cubes easing out to fill the row.
+- Holding + or − steps once, waits 0.42 s, then repeats faster and faster (150 ms down to 28 ms between steps). 12 to 60 takes about 2.3 s. In a field, ↑ and ↓ step, Enter applies, Escape puts the old number back, and a bad number shows "Use 1 to 100" for 2.5 s.
+- Sounds: a soft click per landing (at most 12 a second), a low thump per layer, and a gentle rising tone while a solid grows. Browsers only allow sound after the first click or key press, so the audio starts then. Reduce motion skips the build, so it skips these sounds too.
+- After closing the shortcut sheet, keys work right away, even while the sheet is still fading out.
+- How it was checked: in the app's browser (typing, Enter, Escape, ↑ ↓, every shortcut, the sheet, mute and settings saved across a reload) and in headless Chrome on the GPU (full-page screenshots through the build, pressing Build twice, a side change mid-build, Fast speed, height 24 to 25 with layers apart). A 12 × 12 × 12 build held 60 fps (worst frame 16.8 ms). Not yet heard on a classroom projector's speakers.
 
 ---
 

@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   volume, hiddenCount, renderStyle, boxesWithVolume, sameBox, randomBox,
-  missingSide, gridStep, formatNumber, parseSide, sideLabel, volumeLabel,
+  missingSide, gridStep, formatNumber, parseSide, sideLabel, volumeLabel, buildTimeline,
 } from '../js/math.js';
-import { UNITS, CUBE_LIMIT, MAX_SIDE } from '../js/config.js';
+import { UNITS, CUBE_LIMIT, MAX_SIDE, BUILD } from '../js/config.js';
 
 const asText = (boxes) => boxes.map((b) => b.join('×'));
 
@@ -123,4 +123,41 @@ test('unit labels follow the units setting', () => {
   assert.equal(volumeLabel(36, UNITS.cm), '36 cm³');
   assert.equal(volumeLabel(1_000_000, UNITS.ft), '1,000,000 ft³');
   assert.equal(volumeLabel(36, UNITS.in), '36 in³');
+});
+
+test('no build takes longer than 8 s at Normal speed', () => {
+  for (let l = 1; l <= CUBE_LIMIT; l++) for (let w = 1; w <= CUBE_LIMIT; w++) for (let h = 1; h <= CUBE_LIMIT; h++) {
+    const t = buildTimeline([l, w, h], 'cubes');
+    assert.ok(t.total <= BUILD.maxSeconds + 1e-9, `${l}×${w}×${h} cubes take ${t.total} s`);
+  }
+  for (const h of [1, 2, 13, 50, 100]) {
+    const t = buildTimeline([100, 100, h], 'solid');
+    assert.ok(t.total <= BUILD.maxSeconds, `100×100×${h} solid takes ${t.total} s`);
+  }
+});
+
+test('cube builds: the base, then one landing per layer', () => {
+  const t = buildTimeline([4, 3, 3], 'cubes');
+  assert.equal(t.base.length, 12, 'a base of 12 drops one cube at a time');
+  assert.deepEqual(t.base[0].cells, [[0, 0]], 'starting at the back left');
+  assert.deepEqual(t.base[11].cells, [[3, 2]], 'ending at the front right');
+  assert.ok(t.baseEnd >= 2 && t.baseEnd <= 4, `base takes ${t.baseEnd} s`);
+  assert.deepEqual(t.layers.map((x) => x.k), [2, 3]);
+  assert.ok(Math.abs(t.layers[1].land - t.layers[0].land - BUILD.layerGap) < 1e-9, 'layers land 0.6 s apart');
+  const big = buildTimeline([8, 5, 2], 'cubes');
+  assert.equal(big.base.length, 5, 'a base of 40 drops one row at a time');
+  assert.equal(big.base[0].cells.length, 8);
+  const all = new Set(big.base.flatMap((x) => x.cells.map(String)));
+  assert.equal(all.size, 40, 'every base cube drops once');
+  const tall = buildTimeline([12, 12, 12], 'cubes');
+  assert.ok(tall.layers[1].land - tall.layers[0].land < BUILD.layerGap, 'tall boxes space layers closer');
+  assert.deepEqual(buildTimeline([5, 5, 1], 'cubes').layers, []);
+});
+
+test('solid builds: a 1 s slab, then a 2 to 4 s rise', () => {
+  const t = buildTimeline([20, 20, 13], 'solid');
+  assert.equal(t.base, 1);
+  assert.ok(t.rise >= 2 && t.rise <= 4);
+  assert.equal(buildTimeline([20, 20, 100], 'solid').rise, 4);
+  assert.equal(buildTimeline([20, 20, 1], 'solid').rise, 0);
 });

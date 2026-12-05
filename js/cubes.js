@@ -1,9 +1,15 @@
 // Unit cubes for one box, drawn as one instanced mesh with a custom shader:
 // three face colors that lighten toward the top of the shape, crisp edges,
-// a hairline gap, and cubes that scale and fade in or out when a side changes.
+// a thin gap, and cubes that scale and fade in or out when a side changes.
 //
-// Every possible cube up to CUBE_LIMIT per side has a fixed slot. A slot's
-// presence runs from 0 (gone) to 1 (in place); only presence changes.
+// Every possible cube up to CUBE_LIMIT per side has a fixed slot. Each slot has
+// a presence (0 gone, 1 in place), a drop (how far above its place it is, for
+// the build), and an accent amount (the newest layer, and hidden cubes).
+//
+// Hidden cubes: cubes you can't see from the start view are drawn solid in the
+// accent color while the rest turn into see-through ghosts (uGhost 0 to 1).
+// That takes three passes (see scene.js): the hidden cubes, then the ghosts'
+// depth, then the ghosts blended on top.
 
 import * as THREE from 'three';
 import { CUBE_LIMIT, CUBE_GAP, DURATION } from './config.js';
@@ -13,10 +19,15 @@ import { FACE_GLSL } from './shading.js';
 const vertexShader = /* glsl */ `
   attribute vec3 aCell;     // x = along the length, y = layer, z = along the width
   attribute float aP;       // presence, 0 to 1
+  attribute float aDrop;    // height above its place, in cubes
   attribute float aAccent;  // 0 = this box's colors, 1 = accent colors
+  attribute float aHidden;  // 1 if the cube can't be seen from the start view
   uniform vec3 uOffset;
   uniform float uGap;
   uniform float uTop;
+  uniform float uSep;       // extra space under each layer (Separate layers)
+  uniform float uGhost;     // 0 to 1: how far the Hidden cubes view has turned on
+  uniform float uPass;      // 0 every cube; 1 the solid part; 2 the ghost part
   varying vec2 vUv;
   varying vec3 vNormal;
   varying float vT;
@@ -24,16 +35,21 @@ const vertexShader = /* glsl */ `
   varying float vAccent;
 
   void main() {
-    if (aP <= 0.001) {
+    bool hidden = aHidden > 0.5;
+    bool ghosting = uGhost > 0.001;
+    bool show = aP > 0.001;
+    if (uPass > 0.5 && uPass < 1.5) show = show && (!ghosting || hidden);
+    if (uPass > 1.5) show = show && ghosting && !hidden;
+    if (!show) {
       gl_Position = vec4(0.0, 0.0, 2.0, 1.0); // outside the view: nothing drawn
       return;
     }
-    vec3 p = uOffset + aCell + 0.5 + position * (1.0 - uGap) * aP;
+    vec3 p = uOffset + aCell + 0.5 + vec3(0.0, aCell.y * uSep + aDrop, 0.0) + position * (1.0 - uGap) * aP;
     vT = clamp((uOffset.y + aCell.y + position.y + 0.5) / uTop, 0.0, 1.0);
     vUv = uv;
     vNormal = normal;
     vP = aP;
-    vAccent = aAccent;
+    vAccent = max(aAccent, hidden ? uGhost : 0.0);
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   }
 `;
@@ -45,6 +61,8 @@ const fragmentShader = /* glsl */ `
   uniform float uEdgePx;
   uniform float uEdgeAlpha;
   uniform float uAlpha;
+  uniform float uGhost;
+  uniform float uPass;
   varying vec2 vUv;
   varying vec3 vNormal;
   varying float vT;
@@ -55,15 +73,81 @@ const fragmentShader = /* glsl */ `
   void main() {
     vec3 face = mix(faceColor(uColors, vNormal, vT), faceColor(uAccent, vNormal, vT), vAccent);
     vec3 edge = mix(uColors[6], uAccent[6], vAccent);
-    float e = borderLine(min(vUv, 1.0 - vUv), fwidth(vUv), uEdgePx) * uEdgeAlpha;
-    vec3 col = mix(face, edge, e);
+    float e = borderLine(min(vUv, 1.0 - vUv), fwidth(vUv), uEdgePx);
+    vec3 col = mix(face, edge, e * uEdgeAlpha);
     col = mix(uBg, col, 0.35 + 0.65 * vP); // a cube brightens as it grows in
-    gl_FragColor = vec4(col * uAlpha, uAlpha);
+    float a = uAlpha;
+    if (uPass > 1.5) {
+      // Ghosts: faces nearly clear, edges still faintly there
+      a *= mix(mix(1.0, 0.13, uGhost), mix(1.0, 0.5, uGhost), e);
+    }
+    gl_FragColor = vec4(col * a, a);
   }
 `;
 
 const L = CUBE_LIMIT;
 const slot = (i, j, k) => i + L * (j + L * k); // i along the length, j along the width, k up
+export { slot as cubeSlot };
+
+// A small overshoot, then rest: "settle", never a bounce.
+const settle = (t) => {
+  const s = 0.9;
+  const u = t - 1;
+  return 1 + (s + 1) * u * u * u + s * u * u;
+};
+const EASINGS = [ease, settle, (t) => t];
+
+// One animated value per slot, sent to the GPU as an instanced attribute.
+class Channel {
+  constructor(count, geometry, name) {
+    this.v = new Float32Array(count);
+    this.attr = new THREE.InstancedBufferAttribute(this.v, 1).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute(name, this.attr);
+    this.from = new Float32Array(count);
+    this.to = new Float32Array(count);
+    this.start = new Float64Array(count);
+    this.dur = new Float32Array(count);
+    this.easing = new Uint8Array(count);
+    this.active = new Set();
+  }
+
+  set(s, value) {
+    this.active.delete(s);
+    if (this.v[s] !== value) {
+      this.v[s] = value;
+      this.attr.needsUpdate = true;
+    }
+  }
+
+  // Where this slot is headed
+  target(s) {
+    return this.active.has(s) ? this.to[s] : this.v[s];
+  }
+
+  animate(s, to, now, duration, easing = 0) {
+    if (duration <= 0 || reducedMotion()) return this.set(s, to);
+    this.from[s] = this.v[s];
+    this.to[s] = to;
+    this.start[s] = now;
+    this.dur[s] = duration;
+    this.easing[s] = easing;
+    this.active.add(s);
+  }
+
+  update(now) {
+    if (!this.active.size) return false;
+    for (const s of this.active) {
+      const t = Math.min(1, Math.max(0, (now - this.start[s]) / this.dur[s]));
+      this.v[s] = this.from[s] + (this.to[s] - this.from[s]) * EASINGS[this.easing[s]](t);
+      if (t >= 1) {
+        this.v[s] = this.to[s];
+        this.active.delete(s);
+      }
+    }
+    this.attr.needsUpdate = true;
+    return true;
+  }
+}
 
 export class CubeBox {
   constructor({ colors, accent, bg }) {
@@ -78,12 +162,12 @@ export class CubeBox {
       cells.set([i, k, j], slot(i, j, k) * 3);
     }
     geometry.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 3));
-    this.p = new Float32Array(count);
-    this.pAttr = new THREE.InstancedBufferAttribute(this.p, 1).setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute('aP', this.pAttr);
-    this.accent = new Float32Array(count);
-    this.accentAttr = new THREE.InstancedBufferAttribute(this.accent, 1).setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute('aAccent', this.accentAttr);
+    this.p = new Channel(count, geometry, 'aP');
+    this.drop = new Channel(count, geometry, 'aDrop');
+    this.accent = new Channel(count, geometry, 'aAccent');
+    this.hidden = new Float32Array(count);
+    this.hiddenAttr = new THREE.InstancedBufferAttribute(this.hidden, 1).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('aHidden', this.hiddenAttr);
     geometry.instanceCount = count;
 
     this.material = new THREE.ShaderMaterial({
@@ -93,6 +177,9 @@ export class CubeBox {
         uOffset: { value: new THREE.Vector3() },
         uGap: { value: CUBE_GAP },
         uTop: { value: 1 },
+        uSep: { value: 0 },
+        uGhost: { value: 0 },
+        uPass: { value: 0 },
         uColors: { value: colors },
         uAccent: { value: accent },
         uBg: { value: bg },
@@ -103,12 +190,6 @@ export class CubeBox {
     });
     this.mesh = new THREE.Mesh(geometry, this.material);
     this.mesh.frustumCulled = false;
-
-    // Each slot's presence tween
-    this.from = new Float32Array(count);
-    this.to = new Float32Array(count);
-    this.start = new Float64Array(count);
-    this.active = new Set();
     this.size = [0, 0, 0];
   }
 
@@ -117,58 +198,96 @@ export class CubeBox {
   // Show l × w × h cubes. With animate, cubes that join or leave scale and fade.
   setSize([l, w, h], animate) {
     this.size = [l, w, h];
-    const instant = !animate || reducedMotion();
     const now = performance.now();
     for (let k = 0; k < L; k++) for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
       const s = slot(i, j, k);
-      const target = i < l && j < w && k < h ? 1 : 0;
-      const current = this.active.has(s) ? this.to[s] : this.p[s];
-      if (current === target && (instant ? this.p[s] === target : true)) continue;
-      if (instant) {
-        this.p[s] = target;
-        this.active.delete(s);
-      } else {
-        this.from[s] = this.p[s];
-        this.to[s] = target;
-        this.start[s] = now;
-        this.active.add(s);
+      const inside = i < l && j < w && k < h;
+      const target = inside ? 1 : 0;
+      if (this.p.target(s) !== target || (!animate && this.p.v[s] !== target)) {
+        this.p.animate(s, target, now, animate ? DURATION.small3d : 0);
       }
+      this.hidden[s] = inside && i < l - 1 && j < w - 1 && k < h - 1 ? 1 : 0;
     }
-    this.pAttr.needsUpdate = true;
+    this.hiddenAttr.needsUpdate = true;
   }
 
-  // Advances the cubes that are scaling in or out. Returns true if any moved.
+  // ---------- Build ----------
+
+  // Every cube scales away (the start of a build).
+  clear(duration) {
+    const now = performance.now();
+    for (let s = 0; s < this.p.v.length; s++) {
+      if (this.p.target(s) !== 0) this.p.animate(s, 0, now, duration);
+      this.drop.set(s, 0);
+      this.accent.set(s, 0);
+    }
+  }
+
+  // Drops cells ([[i, j], ...]) of layer k into place, in the accent color.
+  dropCells(cells, k, duration, height) {
+    const now = performance.now();
+    for (const [i, j] of cells) {
+      const s = slot(i, j, k);
+      this.p.set(s, 0);
+      this.p.animate(s, 1, now, duration * 0.5);
+      this.drop.set(s, height);
+      this.drop.animate(s, 0, now, duration, 1);
+      this.accent.set(s, 1);
+    }
+  }
+
+  // Fades layer k (or every layer, with k = null) to or from the accent color.
+  accentLayer(k, to, duration) {
+    const now = performance.now();
+    const [l, w, h] = this.size;
+    for (let kk = 0; kk < h; kk++) {
+      if (k != null && kk !== k) continue;
+      for (let j = 0; j < w; j++) for (let i = 0; i < l; i++) this.accent.animate(slot(i, j, kk), to, now, duration);
+    }
+  }
+
+  // Ends a build early: every cube eases into place in its normal color.
+  settle() {
+    const now = performance.now();
+    for (let s = 0; s < this.p.v.length; s++) {
+      if (this.drop.target(s) !== 0 || this.drop.v[s] !== 0) this.drop.animate(s, 0, now, DURATION.small3d);
+      if (this.accent.target(s) !== 0) this.accent.animate(s, 0, now, DURATION.small3d);
+    }
+    this.setSize(this.size, true);
+  }
+
+  // Advances every moving cube. Returns true if any moved.
   update(now) {
-    if (!this.active.size) return false;
-    for (const s of this.active) {
-      const t = Math.min(1, Math.max(0, (now - this.start[s]) / DURATION.small3d));
-      this.p[s] = this.from[s] + (this.to[s] - this.from[s]) * ease(t);
-      if (t >= 1) this.active.delete(s);
-    }
-    this.pAttr.needsUpdate = true;
-    return true;
+    const a = this.p.update(now);
+    const b = this.drop.update(now);
+    const c = this.accent.update(now);
+    return a || b || c;
   }
 
-  get busy() { return this.active.size > 0; }
+  get busy() { return this.p.active.size + this.drop.active.size + this.accent.active.size > 0; }
 
-  // How the cubes are drawn this pass: 'normal', 'depth' (depth only) or 'add'
-  // (adds alpha-weighted color on top, used while crossfading to the solid).
+  // How the cubes are drawn this pass:
+  //   'normal'  every cube, opaque
+  //   'solid'   the cubes that stay solid (all, or only hidden ones while ghosting)
+  //   'ghost-depth', 'ghost'  the see-through cubes: depth first, then blended color
+  //   'depth', 'add'  the crossfade to the solid (depth only, then added color)
   setPass(pass, alpha = 1) {
     const m = this.material;
-    m.colorWrite = pass !== 'depth';
-    m.depthWrite = pass !== 'add';
+    const u = m.uniforms;
+    m.colorWrite = pass !== 'depth' && pass !== 'ghost-depth';
+    m.depthWrite = pass !== 'add' && pass !== 'ghost';
     m.depthFunc = THREE.LessEqualDepth;
-    if (pass === 'add') {
+    u.uPass.value = pass === 'solid' ? 1 : pass === 'ghost' || pass === 'ghost-depth' ? 2 : 0;
+    m.blending = THREE.NoBlending;
+    if (pass === 'add' || pass === 'ghost') {
       m.blending = THREE.CustomBlending;
       m.blendEquation = THREE.AddEquation;
       m.blendSrc = THREE.OneFactor;
-      m.blendDst = THREE.OneFactor;
+      m.blendDst = pass === 'add' ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
       m.blendSrcAlpha = THREE.OneFactor;
-      m.blendDstAlpha = THREE.OneFactor;
-    } else {
-      m.blending = THREE.NoBlending;
+      m.blendDstAlpha = pass === 'add' ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
     }
-    m.uniforms.uAlpha.value = alpha;
+    u.uAlpha.value = alpha;
   }
 
   dispose() {

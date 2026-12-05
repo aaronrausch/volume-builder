@@ -1,5 +1,7 @@
 // Pure functions only: no DOM, no Three.js. Tested with `node --test tests/`.
 
+import { BUILD } from './config.js';
+
 export function volume(l, w, h) {
   return l * w * h;
 }
@@ -104,4 +106,46 @@ export function sideLabel(n, units) {
 
 export function volumeLabel(n, units) {
   return `${formatNumber(n)} ${n === 1 ? units.volume[0] : units.volume[1]}`;
+}
+
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+// When everything happens in a Build, in seconds at Normal speed (multiply by
+// the speed setting). Times count from the start of the build, after the old
+// box clears away (lead).
+//
+// Cubes: { style, lead, drop, base: [{ start, cells: [[i, j], ...] }], baseEnd,
+//          layers: [{ k, start, land }], total }
+//   The base comes one cube at a time (or one row at a time when it has more than
+//   30 cubes), from the back row to the front, left to right. Layer k (2 to h)
+//   drops as a whole. i runs along the length, j along the width from back to front.
+// Solid: { style, lead, base, rise, total }: the slab sweeps for `base` seconds,
+//   then the solid rises for `rise` seconds.
+// total includes lead and the closing fade, and never passes BUILD.maxSeconds.
+export function buildTimeline([l, w, h], style, b = BUILD) {
+  if (style === 'solid') {
+    const rise = h > 1 ? clamp(h * b.solidRisePerLayer, b.solidRise[0], b.solidRise[1]) : 0;
+    return { style, lead: b.lead, base: b.solidBase, rise, total: b.lead + b.solidBase + rise + b.end };
+  }
+  const rows = l * w > b.oneAtATimeMax;
+  const items = [];
+  for (let j = 0; j < w; j++) {
+    if (rows) {
+      items.push(Array.from({ length: l }, (_, i) => [i, j]));
+    } else {
+      for (let i = 0; i < l; i++) items.push([[i, j]]);
+    }
+  }
+  const gap = clamp(b.baseSpread / items.length, b.itemGap[0], b.itemGap[1]);
+  const base = items.map((cells, n) => ({ start: n * gap, cells }));
+  const baseEnd = (items.length - 1) * gap + b.drop;
+  const room = b.maxSeconds - b.lead - b.end - baseEnd;
+  const layerGap = h > 1 ? Math.min(b.layerGap, room / (h - 1)) : 0;
+  const layers = [];
+  for (let k = 2; k <= h; k++) {
+    const land = baseEnd + (k - 1) * layerGap;
+    layers.push({ k, start: land - b.drop, land });
+  }
+  const last = layers.length ? layers[layers.length - 1].land : baseEnd;
+  return { style, lead: b.lead, drop: b.drop, base, baseEnd, layers, total: b.lead + last + b.end };
 }
