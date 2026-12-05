@@ -340,6 +340,7 @@ html:not(.ready) .stage-canvas { opacity: 0; }
 }
 .seg button:hover { color: var(--text); }
 .seg button:active { transform: scale(0.98); }
+.seg button:disabled { opacity: 0.35; cursor: default; color: var(--muted); transform: none; }
 .seg button[aria-checked="true"],
 .seg button[aria-selected="true"] { color: var(--thumb-text); }
 .seg-thumb {
@@ -567,13 +568,20 @@ html:not(.ready) .stage-canvas { opacity: 0; }
   text-wrap: balance;
 }
 
-/* Highlighter mark: sweeps on from the left */
+/* Highlighter mark: sweeps on from the left. The text turns dark exactly
+   where the highlighter has reached: its color is a two-tone gradient that
+   slides across in step with the sweep. */
 .hl {
   position: relative;
   isolation: isolate;
   padding: 0 0.2em;
-  background: transparent;
-  color: var(--mark-text);
+  color: transparent;
+  background-image: linear-gradient(90deg, var(--mark-text) 50%, var(--text) 50%);
+  background-size: 200% 100%;
+  background-position: 0 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  transition: background-position var(--t-move) var(--ease);
 }
 .hl::before {
   content: '';
@@ -585,7 +593,7 @@ html:not(.ready) .stage-canvas { opacity: 0; }
   transform-origin: left center;
   transition: transform var(--t-move) var(--ease);
 }
-.hl.is-off { color: inherit; }
+.hl.is-off { background-position: 100% 0; }
 .hl.is-off::before { transform: scaleX(0); }
 
 .rail-right { font-variant-numeric: tabular-nums; }
@@ -596,6 +604,8 @@ html:not(.ready) .stage-canvas { opacity: 0; }
 
 /* A math line too wide for its column shrinks, easing to its new size */
 .fit { transform-origin: left center; transition: transform var(--t-fade) var(--ease); }
+/* A line that does both keeps both transitions */
+.seq.fit { transition: opacity var(--t-small) var(--ease), transform var(--t-fade) var(--ease); }
 
 /* Hunt: progress, then the Found shelf, then its buttons */
 .hunt-out { gap: var(--space); }
@@ -628,6 +638,21 @@ html:not(.ready) .stage-canvas { opacity: 0; }
 }
 .shelf-item:hover { background: var(--surface-hover); }
 .shelf-item:active { transform: scale(0.98); }
+/* A box on its way from the stage keeps its place, unseen until it lands */
+.shelf-item.is-arriving { opacity: 0; }
+/* "Already found": the box on the shelf gives a soft pulse */
+.shelf-item.is-pulse { animation: shelf-pulse 900ms var(--ease); }
+@keyframes shelf-pulse {
+  0%, 100% { transform: none; background-color: transparent; }
+  30% { transform: scale(1.06); background-color: var(--surface-hover); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shelf-item.is-pulse { animation-name: shelf-flash; }
+  @keyframes shelf-flash { 0%, 100% { background-color: transparent; } 30% { background-color: var(--surface-hover); } }
+}
+/* The copy of a box that glides from the stage onto the shelf */
+.glide { position: fixed; z-index: 15; pointer-events: none; transform-origin: center; }
+.glide svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .shelf-item svg { width: calc(96 * var(--u)); height: calc(76 * var(--u)); overflow: visible; }
 .shelf-item span { font-size: var(--fs-small); color: var(--text); }
 .shelf-item.is-missing span { color: var(--faint); }
@@ -721,8 +746,15 @@ html:not(.ready) .stage-canvas { opacity: 0; }
 body[data-mode="predict"] .timer { opacity: 1; visibility: visible; transition-delay: 0s; }
 .timer svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .timer-track { fill: none; stroke: var(--line); stroke-width: 4; }
-.timer-ring { fill: none; stroke: var(--text); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1 1; }
-.timer-num { position: relative; font-size: var(--fs-timer); font-weight: 300; }
+.timer-ring {
+  fill: none; stroke: var(--faint); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1 1;
+  transition: stroke var(--t-ui) var(--ease);
+}
+.timer-num { position: relative; font-size: var(--fs-timer); font-weight: 300; color: var(--muted); transition: color var(--t-ui) var(--ease); }
+/* Running: bright. Waiting to start: quiet. At zero the ring is empty. */
+.timer.is-running .timer-ring { stroke: var(--text); }
+.timer.is-running .timer-num, .timer.is-done .timer-num { color: var(--text); }
+.timer-btn { width: calc(84 * var(--u)); padding: 0; }
 
 .views {
   position: absolute;

@@ -1,9 +1,311 @@
-// Hunt mode. So far this holds only the small box pictures for the Found shelf.
+// Hunt mode: the class looks for every box that holds the target volume.
+// The teacher enters a student's box and presses Check. A new correct box
+// builds on the stage, then a small picture of it glides onto the Found shelf.
+// Turned boxes count as the same box (sorted sides are compared).
+//
+// The stage always shows the box in the side fields, so the class sees each
+// guess as it is entered.
 
-import { START_VIEW } from '../config.js';
-import { projectPoint } from '../math.js';
+import { START_VIEW, HUNT_MAX, SPEEDS, DURATION } from '../config.js';
+import { projectPoint, boxesWithVolume, sameBox, sortedSides, volume, boxText, formatNumber } from '../math.js';
+import { reducedMotion } from '../anim.js';
+import { h, stepper, readSides, createReadout, flip, CSS_EASE } from '../ui.js';
+import * as sound from '../sound.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+export function createHuntMode({ stage, controls, out, getSpeed, getUnits, worst = false }) {
+  const slot = controls.querySelector('[data-stepper]');
+  const target = stepper({ name: 'Volume', value: Number(worst ? slot.dataset.worstValue : slot.dataset.value), max: HUNT_MAX });
+  slot.replaceWith(target);
+  const picks = [...controls.querySelectorAll('.picks .btn')];
+  const sidesBox = controls.querySelector('[data-sides="hunt"]');
+  const checkBtn = controls.querySelector('[data-action="check"]');
+
+  // ---------- The right column ----------
+
+  const r = createReadout(out, getUnits);
+  const result = r.step(h('p', { class: 'line' }), 'result');
+  const counting = h('span', {}, r.num('found'), ' of ', r.num('total'), ' found');
+  const noBox = h('span', {}, 'No box fits with sides up to 100.');
+  const progress = h('p', { class: 'progress' }, counting);
+  const shelf = h('div', { class: 'shelf', role: 'list', 'aria-label': 'Found' });
+  const restBtn = h('button', { class: 'btn', 'aria-pressed': 'false' }, 'Show the rest');
+  const newBtn = h('button', { class: 'btn' }, 'New hunt');
+  out.append(result, progress, shelf, h('div', { class: 'row' }, restBtn, newBtn));
+
+  let goal = 0;
+  let all = [];         // every box with the target volume, sorted triples
+  let found = [];       // { box: sorted, entered } in the order found
+  let showRest = false;
+  let pending = null;   // a correct box still building: { box, entered }
+  const gliding = new Set(); // correct boxes on their way to the shelf
+  let active = false;
+  let stopRise = () => {};
+  let resultTimer = null;
+
+  const sides = () => readSides(sidesBox);
+  const shapes = () => {
+    const size = sides();
+    return [{ id: 'main', at: [0, 0, 0], size, labels: size }];
+  };
+  const showBox = () => stage.setShapes(shapes());
+
+  // ---------- The result line and progress ----------
+
+  function say(text) {
+    clearTimeout(resultTimer);
+    const shownNow = result.classList.contains('is-shown');
+    const put = () => {
+      result.textContent = text;
+      r.show(['result']);
+      r.fit();
+    };
+    if (shownNow && !reducedMotion()) {
+      r.show(['result'], false);
+      resultTimer = setTimeout(put, DURATION.ui);
+    } else {
+      put();
+    }
+  }
+
+  function quiet() {
+    clearTimeout(resultTimer);
+    r.show(['result'], false);
+  }
+
+  function showProgress(animate) {
+    progress.replaceChildren(all.length ? counting : noBox);
+    r.set({ found: found.length, total: all.length }, animate);
+  }
+
+  // ---------- The shelf ----------
+
+  function shelfItem(box, missing) {
+    const item = h('button', { class: `shelf-item${missing ? ' is-missing' : ''}`, role: 'listitem' },
+      boxThumb(box), h('span', {}, boxText(box)));
+    item.box = box;
+    item.addEventListener('click', () => pick(item));
+    return item;
+  }
+
+  const items = () => [...shelf.children];
+  const itemFor = (box) => items().find((el) => sameBox(el.box, box));
+
+  // A box on the shelf goes onto the stage, large
+  function pick(item) {
+    if (!active) return;
+    const entry = found.find((f) => sameBox(f.box, item.box));
+    const box = entry?.entered ?? item.box;
+    sidesBox.querySelectorAll('.stepper').forEach((s, i) => s.setValue(box[i], { silent: true }));
+    quiet();
+    showBox();
+  }
+
+  function setRest(on) {
+    showRest = on;
+    restBtn.setAttribute('aria-pressed', String(on));
+    restBtn.textContent = on ? 'Hide the rest' : 'Show the rest';
+    const missing = all.filter((box) => !found.some((f) => sameBox(f.box, box)) && !(pending && sameBox(pending.box, box)));
+    if (on) {
+      flip(shelf, () => {
+        for (const box of missing) if (!itemFor(box)) shelf.append(appear(shelfItem(box, true)));
+      });
+    } else {
+      for (const el of items().filter((x) => x.classList.contains('is-missing'))) vanish(el);
+    }
+  }
+
+  function appear(el) {
+    if (!reducedMotion()) el.animate([{ opacity: 0, transform: 'scale(0.92)' }, { opacity: 1, transform: 'none' }], { duration: DURATION.small3d, easing: CSS_EASE });
+    return el;
+  }
+
+  function vanish(el) {
+    if (reducedMotion()) {
+      el.remove();
+      return;
+    }
+    el.style.pointerEvents = 'none';
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DURATION.ui, easing: CSS_EASE }).onfinish = () => {
+      flip(shelf, () => el.remove());
+    };
+  }
+
+  function pulse(el) {
+    el.classList.remove('is-pulse');
+    void el.offsetWidth; // restart the animation
+    el.classList.add('is-pulse');
+    scrollTo(el);
+  }
+
+  // Scrolls the shelf (smoothly) so el is in view. Returns how far it scrolls.
+  function scrollTo(el) {
+    const view = shelf.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    let by = 0;
+    if (box.bottom > view.bottom) by = box.bottom - view.bottom;
+    else if (box.top < view.top) by = box.top - view.top;
+    by = Math.max(-shelf.scrollTop, Math.min(by, shelf.scrollHeight - shelf.clientHeight - shelf.scrollTop));
+    if (Math.abs(by) > 0.5) shelf.scrollBy({ top: by, behavior: reducedMotion() ? 'instant' : 'smooth' });
+    return by;
+  }
+
+  // A correct box joins the shelf after the found ones (and before any
+  // outlines), gliding there from the stage.
+  function place(entry, glide) {
+    const item = shelfItem(entry.box, false);
+    item.classList.add('is-arriving');
+    flip(shelf, () => {
+      itemFor(entry.box)?.remove(); // its outline, if the rest was showing
+      const firstMissing = items().find((el) => el.classList.contains('is-missing'));
+      shelf.insertBefore(item, firstMissing ?? null);
+    });
+    const land = () => {
+      gliding.delete(entry);
+      item.classList.remove('is-arriving');
+      found.push(entry);
+      showProgress(true);
+    };
+    const by = scrollTo(item);
+    const from = glide && !reducedMotion() ? stage.screenBox('main') : null;
+    if (!from || from.width < 1) {
+      land();
+      return;
+    }
+    // A copy of the picture starts over the box on the stage and shrinks into its place
+    const to = item.querySelector('svg').getBoundingClientRect();
+    const ghost = h('div', { class: 'glide', 'aria-hidden': 'true' }, boxThumb(entry.box));
+    Object.assign(ghost.style, { left: `${to.left}px`, top: `${to.top - by}px`, width: `${to.width}px`, height: `${to.height}px` });
+    document.body.append(ghost);
+    const scale = Math.max(1, Math.min(from.width / to.width, from.height / to.height));
+    const dx = from.x + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.y + from.height / 2 - (to.top - by + to.height / 2);
+    const move = ghost.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0 },
+      { opacity: 1, offset: 0.1 },
+      { transform: 'none', opacity: 1 },
+    ], { duration: 700, easing: CSS_EASE });
+    entry.finishGlide = () => {
+      if (!ghost.isConnected) return;
+      move.cancel();
+      ghost.remove();
+      land();
+    };
+    gliding.add(entry);
+    move.onfinish = entry.finishGlide;
+  }
+
+  // ---------- Check ----------
+
+  function stopBuild() {
+    stopRise();
+    stopRise = () => {};
+  }
+
+  // A box still building (or gliding) lands at once
+  function settle() {
+    if (pending) stage.cancelBuild();
+    for (const entry of [...gliding]) entry.finishGlide();
+  }
+
+  function check() {
+    if (!active) return;
+    settle();
+    const box = sides();
+    const v = volume(...box);
+    const sorted = sortedSides(box);
+    if (v !== goal) {
+      if (!reducedMotion()) sound.low();
+      say(`That box holds ${formatNumber(v)}, not ${formatNumber(goal)}.`);
+      return;
+    }
+    const known = found.find((f) => sameBox(f.box, sorted));
+    if (known) {
+      say(`Already found: ${boxText(sorted)}.`);
+      pulse(itemFor(sorted));
+      return;
+    }
+    if (!reducedMotion()) sound.chime();
+    say(`${boxText(box)} = ${formatNumber(v)}`);
+    const entry = { box: sorted, entered: box };
+    pending = entry;
+    stage.build({
+      speed: SPEEDS[getSpeed()] ?? 1,
+      onEvent: (event) => {
+        if (!reducedMotion()) stopRise = sound.forBuild(event, stage.style) ?? stopRise;
+        if (event.type !== 'done' && event.type !== 'cancel') return;
+        stopBuild();
+        if (pending !== entry) return;
+        pending = null;
+        place(entry, event.type === 'done');
+      },
+    });
+  }
+
+  // ---------- Target and new hunt ----------
+
+  function newHunt() {
+    settle();
+    goal = Number(target.querySelector('.num').dataset.value);
+    all = boxesWithVolume(goal);
+    found = [];
+    pending = null;
+    shelf.replaceChildren();
+    shelf.scrollTop = 0;
+    setRest(false);
+    quiet();
+    showProgress(false);
+    for (const b of picks) b.setAttribute('aria-pressed', String(Number(b.textContent) === goal));
+  }
+
+  for (const b of picks) {
+    b.addEventListener('click', () => {
+      if (Number(b.textContent) === goal) return;
+      target.setValue(Number(b.textContent)); // fires side-change, which starts a new hunt
+    });
+  }
+  checkBtn.addEventListener('click', check);
+  restBtn.addEventListener('click', () => setRest(!showRest));
+  newBtn.addEventListener('click', () => {
+    if (found.length || pending || showRest) newHunt();
+  });
+
+  newHunt();
+  if (worst) {
+    // `?worst`: a full shelf, to check the layout
+    found = all.slice(0, 5).map((box) => ({ box, entered: box }));
+    shelf.replaceChildren(...found.map((f) => shelfItem(f.box, false)));
+    setRest(true);
+    showProgress(false);
+    say(`That box holds ${formatNumber(1_000_000)}, not ${formatNumber(goal)}.`);
+  }
+
+  return {
+    enter() {
+      active = true;
+      showBox();
+      requestAnimationFrame(r.fit);
+    },
+    leave() {
+      settle();
+      stopBuild();
+      active = false;
+    },
+    onSides(event) {
+      if (!active) return;
+      if (target.contains(event.target)) {
+        newHunt();
+        return;
+      }
+      settle();
+      quiet(); // the last result was about another box
+      showBox();
+    },
+    keys: { ' ': check },
+    setUnits: r.refresh,
+  };
+}
 
 // A small drawing of a box in the same view as the stage. Colors come from the
 // theme (CSS). sides may be in any order; the longest side runs left to right.
@@ -21,9 +323,9 @@ export function boxThumb(sides) {
     side: [[l, 0, w], [l, 0, 0], [l, hgt, 0], [l, hgt, w]],
   };
   const projected = Object.entries(faces).map(([name, pts]) => [name, pts.map(project)]);
-  const all = projected.flatMap(([, pts]) => pts);
-  const xs = all.map((p) => p[0]);
-  const ys = all.map((p) => p[1]);
+  const every = projected.flatMap(([, pts]) => pts);
+  const xs = every.map((p) => p[0]);
+  const ys = every.map((p) => p[1]);
   const minX = Math.min(...xs);
   const minY = Math.min(...ys);
   const width = Math.max(...xs) - minX;

@@ -69,7 +69,7 @@
       </section>
 
       <section class="mode-pane" data-mode="predict">
-        <div class="sides" data-sides="predict" data-values="5,2,3" data-hidden="all" data-worst-values="50,50,50" data-worst-hidden="-1"></div>
+        <div class="sides" data-sides="predict" data-values="5,2,3" data-worst-values="50,50,50"></div>
         <div class="group">
           <div class="row">
             <label class="select">
@@ -98,7 +98,7 @@
                 <button role="radio" data-value="30">30 s</button>
                 <button role="radio" data-value="60">60 s</button>
               </div>
-              <button class="btn fixed" data-action="timer">Start</button>
+              <button class="btn fixed timer-btn" data-action="timer" aria-pressed="false">Start</button>
             </div>
           </div>
         </div>
@@ -109,13 +109,13 @@
         <div class="field">
           <div class="side-row">
             <span class="side-label">Volume</span>
-            <div data-stepper="target" data-value="24" data-worst-value="1,000"></div>
+            <div data-stepper="target" data-value="24" data-worst-value="1000"></div>
           </div>
           <div class="row picks" role="group" aria-label="Quick picks">
             <button class="btn">12</button><button class="btn">24</button><button class="btn">36</button><button class="btn">48</button><button class="btn">60</button><button class="btn">64</button>
           </div>
         </div>
-        <div class="sides" data-sides="hunt" data-values="2,3,5" data-worst-values="100,100,100"></div>
+        <div class="sides" data-sides="hunt" data-values="1,1,1" data-worst-values="100,100,100"></div>
         <button class="btn primary" data-action="check">Check</button>
       </section>
 
@@ -205,50 +205,10 @@
 
       <section class="mode-pane is-active" data-mode="build" data-out="build"></section>
 
-      <section class="mode-pane" data-mode="predict">
-        <div class="out">
-          <p class="line">Base: <span data-worst="50 × 50 = 2,500">? × ? = ?</span> cubes</p>
-          <p class="line" data-worst="2,500 × 50 layers = 125,000">? × ? layers = ?</p>
-        </div>
-        <div class="eq-stack">
-          <span>V</span><span>= l × w × h</span>
-          <span></span><span>= <span data-worst="50 × 50 × 50">? × ? × ?</span></span>
-          <span></span><span class="result">= <mark class="hl"><span data-worst="125,000">?</span> cubic units</mark></span>
-        </div>
-        <p class="line quiet" data-worst="V = B × h = 2,500 × 50 = 125,000">V = B × h = ? × ? = ?</p>
-      </section>
-
-      <section class="mode-pane hunt-out" data-mode="hunt">
-        <p class="line" data-worst="That box holds 1,000,000, not 1,000.">That box holds 30, not 24.</p>
-        <p class="progress" data-worst="5 of 19 found">3 of 6 found</p>
-        <div class="shelf" id="shelf" aria-label="Found"></div>
-        <div class="row">
-          <button class="btn" data-action="show-rest">Show the rest</button>
-          <button class="btn" data-action="new-hunt">New hunt</button>
-        </div>
-      </section>
-
-      <section class="mode-pane" data-mode="composite">
-        <div class="out">
-          <p class="line"><span class="chip a">A</span><span data-worst="100 × 100 × 100 = 1,000,000">4 × 3 × 2 = 24</span></p>
-          <p class="line"><span class="chip b">B</span><span data-worst="100 × 100 × 100 = 1,000,000">2 × 3 × 4 = 24</span></p>
-        </div>
-        <div class="eq-stack">
-          <span>Total</span><span>= <span data-worst="1,000,000 + 1,000,000">24 + 24</span></span>
-          <span></span><span class="result">= <mark class="hl"><span data-worst="2,000,000">48</span> cubic units</mark></span>
-        </div>
-      </section>
-
-      <section class="mode-pane" data-mode="missing">
-        <div class="out">
-          <p class="line">V = <span data-worst="1,000,000">36</span> cubic units</p>
-          <p class="line quiet" data-worst="10,000, 20,000, 30,000 …">12, 24, 36</p>
-        </div>
-        <div class="out">
-          <p class="eq" data-worst="1,000,000 ÷ 10,000 = 100">36 ÷ 12 = 3</p>
-          <p class="result">Missing side: <mark class="hl"><span data-worst="100">3</span></mark></p>
-        </div>
-      </section>
+      <section class="mode-pane" data-mode="predict" data-out="predict"></section>
+      <section class="mode-pane hunt-out" data-mode="hunt" data-out="hunt"></section>
+      <section class="mode-pane" data-mode="composite" data-out="composite"></section>
+      <section class="mode-pane" data-mode="missing" data-out="missing"></section>
 
     </div>
   </aside>
@@ -256,7 +216,7 @@
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" hidden>
   <div class="sheet-card">
     <dl class="keys">
-      <div><dt><kbd class="wide">Space</kbd></dt><dd>Build, or Reveal</dd></div>
+      <div><dt><kbd class="wide">Space</kbd></dt><dd>Build, Reveal or Check</dd></div>
       <div><dt><kbd>H</kbd></dt><dd>Hide or show numbers</dd></div>
       <div><dt><kbd>L</kbd></dt><dd>Separate layers, or Split</dd></div>
       <div><dt><kbd>X</kbd></dt><dd>Hidden cubes</dd></div>

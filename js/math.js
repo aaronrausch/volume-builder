@@ -149,3 +149,40 @@ export function buildTimeline([l, w, h], style, b = BUILD) {
   const last = layers.length ? layers[layers.length - 1].land : baseEnd;
   return { style, lead: b.lead, drop: b.drop, base, baseEnd, layers, total: b.lead + last + b.end };
 }
+
+// Missing side's Reveal: the box grows from its first slice to n slices, in
+// seconds at Normal speed. The first slice is already there; it lights up
+// for one layerGap, so the class sees the "12" before the stack grows.
+// Cubes: { style, lead, drop, slices: [{ k, start, land }], total }
+//   Slice k (2 to n) slides in as a whole, layerGap apart (closer when that
+//   would pass maxSeconds), just like the layers of a build.
+// Solid: { style, lead, rise, total }: after the same pause, the box grows
+//   smoothly for `rise` seconds. lead counts the pause.
+export function growTimeline(n, style, b = BUILD) {
+  if (style === 'solid') {
+    const rise = n > 1 ? clamp(n * b.solidRisePerLayer, b.solidRise[0], b.solidRise[1]) : 0;
+    const lead = b.lead + b.layerGap;
+    return { style, lead, rise, total: lead + rise + b.end };
+  }
+  const room = b.maxSeconds - b.lead - b.end;
+  const gap = n > 1 ? Math.min(b.layerGap, room / (n - 1)) : 0;
+  const slices = [];
+  for (let k = 2; k <= n; k++) {
+    const land = b.lead + (k - 1) * gap;
+    slices.push({ k, start: land - b.drop, land });
+  }
+  const last = slices.length ? slices[slices.length - 1].land : b.lead;
+  return { style, lead: b.lead, drop: b.drop, slices, total: last + b.end };
+}
+
+// Missing side's running count: "12, 24, 36". Past five numbers it keeps the
+// first three and the newest: "12, 24, 36, … 96".
+export function skipCount(step, k) {
+  const shown = k <= 5 ? Array.from({ length: k }, (_, i) => i + 1) : [1, 2, 3, k];
+  return shown.map((i, n) => (k > 5 && n === 3 ? '… ' : '') + formatNumber(step * i)).join(', ');
+}
+
+// [2, 3, 4] -> "2 × 3 × 4"
+export function boxText(sides) {
+  return sides.map(formatNumber).join(' × ');
+}

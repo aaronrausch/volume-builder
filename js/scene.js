@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CUBE_LIMIT, DURATION, START_VIEW, THEMES, MAX_PIXEL_RATIO, UNITS, FIT, ZOOM, GRID_MIN_PX, LAYERS_MAX, BUILD } from './config.js';
-import { sideLabel, formatNumber, buildTimeline } from './math.js';
+import { sideLabel, formatNumber, buildTimeline, growTimeline } from './math.js';
 import { tween, onFrame, reducedMotion, lerp, ease } from './anim.js';
 import { CubeBox } from './cubes.js';
 import { SolidBox } from './solid.js';
@@ -55,7 +55,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     note.textContent = "This computer can't show 3D. Try Chrome or Edge.";
     stage.append(note);
     const nothing = () => {};
-    return { ok: false, setShapes: nothing, setForceSolid: nothing, setView: nothing, turn: nothing, tilt: nothing, setUnits: nothing, build: () => null, cancelBuild: nothing, style: 'cubes' };
+    return { ok: false, setShapes: nothing, setForceSolid: nothing, setView: nothing, turn: nothing, tilt: nothing, setUnits: nothing, setLabels: nothing, screenBox: () => null, build: () => null, grow: () => null, cancelBuild: nothing, style: 'cubes', building: false };
   }
 
   renderer.setClearColor(0x000000, 0);
@@ -426,7 +426,8 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
         item.shownTween?.cancel();
         const from = { at: [...item.shown.at], size: [...item.shown.size] };
         const to = item.goal;
-        item.shownTween = tween(animate ? (moved ? DURATION.camera : DURATION.small3d) : 0, (t) => {
+        // A box that moves is Composite's B (Split, Join or a new Attach side)
+        item.shownTween = tween(animate ? (moved ? DURATION.split : DURATION.small3d) : 0, (t) => {
           for (let i = 0; i < 3; i++) {
             item.shown.at[i] = lerp(from.at[i], to.at[i], t);
             item.shown.size[i] = lerp(from.size[i], to.size[i], t);
@@ -482,8 +483,10 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
   //   { type: 'rise', ms }      the solid starts rising (it takes ms)
   //   { type: 'layer', k }      layer k landed (or the solid's top passed it)
   //   { type: 'done' }, or { type: 'cancel' } if it ends early
+  // wait (seconds at Normal speed) keeps the box empty that much longer after
+  // it clears, so Composite's Box B can build after Box A.
   // Returns { cancel() }; a new size, style or build also ends it.
-  function build({ id = 'main', speed = 1, onEvent = () => {} } = {}) {
+  function build({ id = 'main', speed = 1, wait = 0, onEvent = () => {} } = {}) {
     const item = items.get(id);
     if (!item || item.removing) return null;
     cancelBuild(item);
@@ -492,83 +495,201 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     const plan = buildTimeline([l, w, h], kind);
     const ms = (seconds) => seconds * 1000 * speed;
     const actions = [];
+    const start = plan.lead + wait; // when the new box starts to appear
+    const total = plan.total + wait;
     const at = (time, run) => actions.push({ time, run });
+    item.cubes.uniforms.uDropDir.value.set(0, 1, 0);
 
     if (kind === 'cubes') {
       item.cubes.clear(ms(plan.lead));
       const baseCells = plan.base.flatMap((b) => b.cells);
       for (const b of plan.base) {
-        at(plan.lead + b.start, () => item.cubes.dropCells(b.cells, 0, ms(plan.drop), BUILD.dropHeight));
-        at(plan.lead + b.start + plan.drop, () => onEvent({ type: 'land', count: b.cells.length }));
+        at(start + b.start, () => item.cubes.dropCells(b.cells, 0, ms(plan.drop), BUILD.dropHeight));
+        at(start + b.start + plan.drop, () => onEvent({ type: 'land', count: b.cells.length }));
       }
-      at(plan.lead + plan.baseEnd, () => onEvent({ type: 'base' }));
+      at(start + plan.baseEnd, () => onEvent({ type: 'base' }));
       for (const layer of plan.layers) {
-        at(plan.lead + layer.start, () => item.cubes.dropCells(baseCells, layer.k - 1, ms(plan.drop), BUILD.dropHeight));
-        at(plan.lead + layer.land, () => {
+        at(start + layer.start, () => item.cubes.dropCells(baseCells, layer.k - 1, ms(plan.drop), BUILD.dropHeight));
+        at(start + layer.land, () => {
           item.cubes.accentLayer(layer.k - 2, 0, DURATION.small3d); // the layer below goes back to normal
           onEvent({ type: 'layer', k: layer.k });
         });
       }
-      const last = plan.lead + (plan.layers.length ? plan.layers[plan.layers.length - 1].land : plan.baseEnd);
+      const last = start + (plan.layers.length ? plan.layers[plan.layers.length - 1].land : plan.baseEnd);
       at(last, () => item.cubes.accentLayer(null, 0, ms(BUILD.end)));
     } else {
-      const riseAt = plan.lead + plan.base;
-      at(plan.lead, () => { item.solidAccent = 1; });
+      const riseAt = start + plan.base;
+      at(start, () => { item.solidAccent = 1; });
       at(riseAt, () => onEvent({ type: 'base' }));
       if (plan.rise > 0) at(riseAt, () => onEvent({ type: 'rise', ms: ms(plan.rise) }));
     }
-    at(plan.total, () => onEvent({ type: 'done' }));
+    at(total, () => onEvent({ type: 'done' }));
     actions.sort((a, b) => a.time - b.time);
 
     let next = 0;
     let nextLayer = 2;
     const run = { cancel: () => cancelBuild(item), onEvent };
     const step = (t) => {
-      const now = t * plan.total; // seconds into the build, at Normal speed
+      const now = t * total; // seconds into the build, at Normal speed
       while (next < actions.length && actions[next].time <= now + 1e-9) actions[next++].run();
       if (kind === 'solid') {
         const { lead, base, rise } = plan;
+        const s = now - start; // seconds since the new box started
         if (now < lead) {
           item.clip = { lo: [0, 0, 0], hi: [l, h * (1 - ease(now / lead)), w] }; // the old solid sinks away
-        } else if (now < lead + base) {
-          const u = smooth((now - lead) / base); // the base slab sweeps from front to back
+        } else if (s < 0) {
+          item.clip = { lo: [0, 0, 0], hi: [l, 0, w] }; // waiting its turn: nothing shows
+        } else if (s < base) {
+          const u = smooth(s / base); // the base slab sweeps from front to back
           item.clip = { lo: [0, 0, w * (1 - u)], hi: [l, Math.min(1, h), w] };
-        } else if (now < lead + base + rise) {
-          const top = 1 + (h - 1) * smooth((now - lead - base) / rise);
+        } else if (s < base + rise) {
+          const top = 1 + (h - 1) * smooth((s - base) / rise);
           item.clip = { lo: [0, 0, 0], hi: [l, top, w] };
           while (nextLayer <= h && top >= nextLayer - 1e-6) onEvent({ type: 'layer', k: nextLayer++ });
         } else {
           while (nextLayer <= h) onEvent({ type: 'layer', k: nextLayer++ });
           item.clip = null;
-          item.solidAccent = 1 - clamp01((now - lead - base - rise) / BUILD.end);
+          item.solidAccent = 1 - clamp01((s - base - rise) / BUILD.end);
         }
       }
       dirty = true;
     };
-    run.tween = tween(ms(plan.total), step, {
+    return startRun(item, run, ms(total), step);
+  }
+
+  // Missing side's Reveal: the box grows from its first slice along axis
+  // (0 length, 1 width, 2 height), one slice at a time as cubes, or smoothly as
+  // a solid. Call it right after setShapes gives the box its full size; the
+  // slices past the first clear away first. onEvent gets:
+  //   { type: 'rise', ms }   the solid starts growing (it takes ms)
+  //   { type: 'slice', k }   slice k is in place (k from 2), or the solid passed it
+  //   { type: 'done' }, or { type: 'cancel' } if it ends early
+  function grow({ id = 'main', axis, speed = 1, onEvent = () => {} } = {}) {
+    const item = items.get(id);
+    if (!item || item.removing) return null;
+    const from = item.shown.size[axis]; // how far it reaches now (the slice, or the whole box)
+    cancelBuild(item);
+    const size = [...item.goal.size];
+    const n = size[axis];
+    const kind = style;
+    const plan = growTimeline(n, kind);
+    const ms = (seconds) => seconds * 1000 * speed;
+    const actions = [];
+    const at = (time, run) => actions.push({ time, run });
+    // The labels and glow follow the growing box, not the finished one
+    item.shownTween?.cancel();
+    item.shown = { at: [...item.goal.at], size: [...size] };
+    let reach = from;
+    const setReach = (v) => {
+      reach = v;
+      item.shown.size[axis] = v;
+    };
+    setReach(from);
+
+    if (kind === 'cubes') {
+      const cubes = item.cubes;
+      const dir = [[1, 0, 0], [0, 0, 1], [0, 1, 0]][axis]; // slices slide in along the arrow
+      cubes.uniforms.uDropDir.value.set(...dir);
+      cubes.clearSlices(axis, 1, size, ms(plan.lead));
+      cubes.accentSlots(cubes.sliceSlots(axis, 0, size), 1, ms(plan.lead));
+      let reachTween = null;
+      for (const slice of plan.slices) {
+        const n0 = slice.k - 1; // its index along the axis
+        at(slice.start, () => {
+          cubes.dropSlots(cubes.sliceSlots(axis, n0, size), ms(plan.drop), BUILD.dropHeight);
+          reachTween?.cancel();
+          const r0 = reach;
+          reachTween = tween(ms(plan.drop), (t) => { setReach(lerp(r0, slice.k, t)); dirty = true; });
+        });
+        at(slice.land, () => {
+          cubes.accentSlots(cubes.sliceSlots(axis, n0 - 1, size), 0, DURATION.small3d); // the one before goes back to normal
+          onEvent({ type: 'slice', k: slice.k });
+        });
+      }
+      const last = plan.slices.length ? plan.slices[plan.slices.length - 1].land : plan.lead;
+      at(last, () => cubes.accentLayer(null, 0, ms(BUILD.end)));
+      // While the extra slices clear away, the outline shrinks back to the first
+      const shrink = tween(ms(plan.lead), (t) => { if (!reachTween) setReach(lerp(from, 1, t)); dirty = true; });
+      item.growCleanup = () => { shrink.cancel(); reachTween?.cancel(); };
+    } else {
+      item.solidAccent = 1;
+      if (plan.rise > 0) at(plan.lead, () => onEvent({ type: 'rise', ms: ms(plan.rise) }));
+    }
+    at(plan.total, () => onEvent({ type: 'done' }));
+    actions.sort((a, b) => a.time - b.time);
+
+    let next = 0;
+    let nextSlice = 2;
+    const run = { cancel: () => cancelBuild(item), onEvent };
+    const step = (t) => {
+      const now = t * plan.total;
+      while (next < actions.length && actions[next].time <= now + 1e-9) actions[next++].run();
+      if (kind === 'solid') {
+        const { lead, rise } = plan;
+        let top;
+        if (now < lead) {
+          top = lerp(from, 1, ease(Math.min(1, now / BUILD.lead))); // back to the first slice, then a pause
+        } else if (now < lead + rise) {
+          top = 1 + (n - 1) * smooth((now - lead) / rise);
+          while (nextSlice <= n && top >= nextSlice - 1e-6) onEvent({ type: 'slice', k: nextSlice++ });
+        } else {
+          top = n;
+          while (nextSlice <= n) onEvent({ type: 'slice', k: nextSlice++ });
+          item.solidAccent = 1 - clamp01((now - lead - rise) / BUILD.end);
+        }
+        const hi = [size[0], size[2], size[1]];
+        hi[[0, 2, 1][axis]] = top;
+        item.clip = { lo: [0, 0, 0], hi };
+        setReach(top);
+      }
+      dirty = true;
+    };
+    return startRun(item, run, ms(plan.total), step);
+  }
+
+  // (With reduce motion on, the whole run happens at once, right here.)
+  function startRun(item, run, duration, step) {
+    item.build = run;
+    run.tween = tween(duration, step, {
       easing: linear,
       onDone: () => {
-        if (item.build !== run) return;
-        item.build = null;
-        item.clip = null;
-        item.solidAccent = 0;
-        dirty = true;
+        if (item.build === run) endRun(item);
       },
     });
-    if (!run.tween.done) item.build = run;
     return run;
+  }
+
+  // A build or grow is over: the box is drawn whole again.
+  function endRun(item) {
+    item.build = null;
+    item.clip = null;
+    item.solidAccent = 0;
+    item.growCleanup?.();
+    item.growCleanup = null;
+    if (!same(item.shown.size, item.goal.size) || !same(item.shown.at, item.goal.at)) {
+      const from = { at: [...item.shown.at], size: [...item.shown.size] };
+      const to = item.goal;
+      item.shownTween?.cancel();
+      item.shownTween = tween(DURATION.small3d, (t) => {
+        for (let i = 0; i < 3; i++) {
+          item.shown.at[i] = lerp(from.at[i], to.at[i], t);
+          item.shown.size[i] = lerp(from.size[i], to.size[i], t);
+        }
+        dirty = true;
+      });
+    }
+    dirty = true;
   }
 
   // Ends a build early: everything eases into its finished place.
   function cancelBuild(item) {
     const run = item.build;
     if (!run) return;
-    item.build = null;
-    run.tween.cancel();
+    const from = item.solidAccent;
+    run.tween?.cancel();
+    endRun(item);
     run.onEvent({ type: 'cancel' });
     item.cubes.settle();
-    item.clip = null;
-    const from = item.solidAccent;
     tween(DURATION.small3d, (t) => {
       if (item.build) return;
       item.solidAccent = from * (1 - t);
@@ -587,6 +708,27 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     units = next;
     for (const item of items.values()) labelText(item);
     dirty = true;
+  }
+
+  // New side labels for one box, without moving it (Missing side's count).
+  function setLabels(id, labels) {
+    const item = items.get(id);
+    if (!item) return;
+    item.labels = labels;
+    labelText(item);
+    overlayBusy = true;
+  }
+
+  // Where a box sits on screen now: { x, y, width, height } in page pixels.
+  function screenBox(id = 'main') {
+    const item = items.get(id);
+    if (!item) return null;
+    const { at } = item.shown;
+    const size = [item.shown.size[0], item.shown.size[1], standing(item.shown.size[2], item.sep)];
+    const pts = corners(at, size);
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
   }
 
   // ---------- Drawing ----------
@@ -689,6 +831,37 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
 
   const fmt = (p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
 
+  // The outline a box makes on screen: the convex hull of its corners, in order.
+  function hull(points) {
+    const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const half = (list) => {
+      const out = [];
+      for (const p of list) {
+        while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop();
+        out.push(p);
+      }
+      out.pop();
+      return out;
+    };
+    return [...half(pts), ...half(pts.reverse())];
+  }
+
+  // Is p inside a convex outline (from hull)?
+  function inside(p, poly) {
+    if (poly.length < 3) return false;
+    let sign = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      const c = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+      if (Math.abs(c) < 1e-9) continue;
+      if (sign === 0) sign = Math.sign(c);
+      else if (Math.sign(c) !== sign) return false;
+    }
+    return true;
+  }
+
   let lastOverlay = 0;
   function drawOverlay(now) {
     camera.updateMatrixWorld();
@@ -700,6 +873,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     const phi = controls.getPolarAngle();
     const toward = [Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta)];
     let busy = false;
+    const placed = []; // where each box sits on screen, for the A and B tags
 
     for (const item of items.values()) {
       const { at } = item.shown;
@@ -780,25 +954,60 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
         d.g.style.opacity = String(clamp01((len - 18 * u) / (30 * u)) * item.fade);
       });
 
-      // Composite: a large A or B above the box
-      if (item.tagName) {
-        const s = 40 * u;
-        const cx = center[0];
-        const cy = minY - 34 * u;
-        item.tagRect.setAttribute('x', (cx - s / 2).toFixed(1));
-        item.tagRect.setAttribute('y', (cy - s / 2).toFixed(1));
-        item.tagRect.setAttribute('width', s.toFixed(1));
-        item.tagRect.setAttribute('height', s.toFixed(1));
-        item.tagRect.setAttribute('rx', (10 * u).toFixed(1));
-        item.tagText.setAttribute('x', cx.toFixed(1));
-        item.tagText.setAttribute('y', cy.toFixed(1));
-        item.tag.style.opacity = String(item.fade);
-      } else {
-        item.tag.style.opacity = '0';
-      }
+      placed.push({ item, hull: hull(pts), center, minX, maxX, minY, maxY });
     }
 
+    if (placeTags(placed, glide)) busy = true;
     drawArrow();
+    return busy;
+  }
+
+  // Composite: a large A or B next to each box. Each tag takes the first spot
+  // (above, left, right, below) that is clear of the other box and its tag, so
+  // "A" never sits on Box B. A tag eases from spot to spot, never jumps.
+  function placeTags(placed, glide) {
+    const { u } = layout;
+    const s = 40 * u;
+    const gap = 34 * u;
+    const half = s / 2 + 6 * u;
+    const taken = [];
+    let busy = false;
+    for (const box of placed) {
+      const { item, center, minX, maxX, minY, maxY } = box;
+      if (!item.tagName) {
+        item.tag.style.opacity = '0';
+        continue;
+      }
+      const spots = [[center[0], minY - gap], [minX - gap, center[1]], [maxX + gap, center[1]], [center[0], maxY + gap]];
+      const clear = ([x, y]) => {
+        const probe = [];
+        for (const dx of [-half, 0, half]) for (const dy of [-half, 0, half]) probe.push([x + dx, y + dy]);
+        if (placed.some((other) => other !== box && probe.some((p) => inside(p, other.hull)))) return false;
+        return taken.every(([tx, ty]) => Math.abs(tx - x) > 2 * half || Math.abs(ty - y) > 2 * half);
+      };
+      const pick = Math.max(0, spots.findIndex(clear));
+      item.tagWeights ??= [1, 0, 0, 0];
+      const w = item.tagWeights;
+      let sum = 0;
+      for (let i = 0; i < 4; i++) {
+        const want = i === pick ? 1 : 0;
+        w[i] += (want - w[i]) * glide;
+        if (Math.abs(want - w[i]) > 0.002) busy = true;
+        else w[i] = want;
+        sum += w[i];
+      }
+      const cx = spots.reduce((acc, p, i) => acc + p[0] * w[i], 0) / sum;
+      const cy = spots.reduce((acc, p, i) => acc + p[1] * w[i], 0) / sum;
+      taken.push([cx, cy]);
+      item.tagRect.setAttribute('x', (cx - s / 2).toFixed(1));
+      item.tagRect.setAttribute('y', (cy - s / 2).toFixed(1));
+      item.tagRect.setAttribute('width', s.toFixed(1));
+      item.tagRect.setAttribute('height', s.toFixed(1));
+      item.tagRect.setAttribute('rx', (10 * u).toFixed(1));
+      item.tagText.setAttribute('x', cx.toFixed(1));
+      item.tagText.setAttribute('y', cy.toFixed(1));
+      item.tag.style.opacity = String(item.fade);
+    }
     return busy;
   }
 
@@ -874,7 +1083,11 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark' })
     tilt,
     setUnits,
     build,
+    grow,
+    setLabels,
+    screenBox,
     cancelBuild: (id = 'main') => { const item = items.get(id); if (item) cancelBuild(item); },
+    get building() { return [...items.values()].some((i) => i.build); },
     get style() { return style; },
     // For checks from the browser console
     debug: { renderer, camera, controls, items, view },

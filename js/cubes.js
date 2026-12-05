@@ -26,6 +26,7 @@ const vertexShader = /* glsl */ `
   uniform float uGap;
   uniform float uTop;
   uniform float uSep;       // extra space under each layer (Separate layers)
+  uniform vec3 uDropDir;    // which way a dropping cube sits from its place (up for a build)
   uniform float uGhost;     // 0 to 1: how far the Hidden cubes view has turned on
   uniform float uPass;      // 0 every cube; 1 the solid part; 2 the ghost part
   varying vec2 vUv;
@@ -44,7 +45,7 @@ const vertexShader = /* glsl */ `
       gl_Position = vec4(0.0, 0.0, 2.0, 1.0); // outside the view: nothing drawn
       return;
     }
-    vec3 p = uOffset + aCell + 0.5 + vec3(0.0, aCell.y * uSep + aDrop, 0.0) + position * (1.0 - uGap) * aP;
+    vec3 p = uOffset + aCell + 0.5 + vec3(0.0, aCell.y * uSep, 0.0) + uDropDir * aDrop + position * (1.0 - uGap) * aP;
     vT = clamp((uOffset.y + aCell.y + position.y + 0.5) / uTop, 0.0, 1.0);
     vUv = uv;
     vNormal = normal;
@@ -178,6 +179,7 @@ export class CubeBox {
         uGap: { value: CUBE_GAP },
         uTop: { value: 1 },
         uSep: { value: 0 },
+        uDropDir: { value: new THREE.Vector3(0, 1, 0) },
         uGhost: { value: 0 },
         uPass: { value: 0 },
         uColors: { value: colors },
@@ -225,15 +227,48 @@ export class CubeBox {
 
   // Drops cells ([[i, j], ...]) of layer k into place, in the accent color.
   dropCells(cells, k, duration, height) {
+    this.dropSlots(cells.map(([i, j]) => slot(i, j, k)), duration, height);
+  }
+
+  // Slots ([s, ...]) slide into place from `height` cubes away along
+  // uDropDir, in the accent color.
+  dropSlots(slots, duration, height) {
     const now = performance.now();
-    for (const [i, j] of cells) {
-      const s = slot(i, j, k);
+    for (const s of slots) {
       this.p.set(s, 0);
       this.p.animate(s, 1, now, duration * 0.5);
       this.drop.set(s, height);
       this.drop.animate(s, 0, now, duration, 1);
       this.accent.set(s, 1);
     }
+  }
+
+  // The slots of slice n along axis (0 length, 1 width, 2 height) in an
+  // l × w × h box: one layer of cubes standing in that direction.
+  sliceSlots(axis, n, [l, w, h]) {
+    const out = [];
+    for (let k = 0; k < h; k++) for (let j = 0; j < w; j++) for (let i = 0; i < l; i++) {
+      if ([i, j, k][axis] === n) out.push(slot(i, j, k));
+    }
+    return out;
+  }
+
+  // Cubes past the first `keep` slices along axis scale away.
+  clearSlices(axis, keep, size, duration) {
+    const now = performance.now();
+    for (let n = keep; n < size[axis]; n++) {
+      for (const s of this.sliceSlots(axis, n, size)) {
+        if (this.p.target(s) !== 0) this.p.animate(s, 0, now, duration);
+        this.drop.set(s, 0);
+        this.accent.set(s, 0);
+      }
+    }
+  }
+
+  // Fades slots to or from the accent color.
+  accentSlots(slots, to, duration) {
+    const now = performance.now();
+    for (const s of slots) this.accent.animate(s, to, now, duration);
   }
 
   // Fades layer k (or every layer, with k = null) to or from the accent color.

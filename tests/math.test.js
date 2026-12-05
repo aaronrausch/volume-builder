@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   volume, hiddenCount, renderStyle, boxesWithVolume, sameBox, randomBox,
   missingSide, gridStep, formatNumber, parseSide, sideLabel, volumeLabel, buildTimeline,
+  growTimeline, skipCount, boxText,
 } from '../js/math.js';
 import { UNITS, CUBE_LIMIT, MAX_SIDE, BUILD } from '../js/config.js';
 
@@ -160,4 +161,31 @@ test('solid builds: a 1 s slab, then a 2 to 4 s rise', () => {
   assert.ok(t.rise >= 2 && t.rise <= 4);
   assert.equal(buildTimeline([20, 20, 100], 'solid').rise, 4);
   assert.equal(buildTimeline([20, 20, 1], 'solid').rise, 0);
+});
+
+test('Missing side grows one slice at a time, never past 8 s', () => {
+  const t = growTimeline(3, 'cubes');
+  assert.deepEqual(t.slices.map((x) => x.k), [2, 3], 'the first slice is already there');
+  assert.ok(t.slices[0].start >= BUILD.lead, 'the old slices clear away first');
+  assert.equal(t.slices[1].land - t.slices[0].land, BUILD.layerGap);
+  for (let n = 1; n <= CUBE_LIMIT; n++) {
+    assert.ok(growTimeline(n, 'cubes').total <= BUILD.maxSeconds, `${n} slices`);
+  }
+  assert.deepEqual(growTimeline(1, 'cubes').slices, []);
+  const solid = growTimeline(50, 'solid');
+  assert.ok(solid.rise >= 2 && solid.rise <= 4 && solid.total <= BUILD.maxSeconds);
+  assert.equal(growTimeline(1, 'solid').rise, 0);
+});
+
+test('skipCount keeps the running count short', () => {
+  assert.equal(skipCount(12, 1), '12');
+  assert.equal(skipCount(12, 3), '12, 24, 36');
+  assert.equal(skipCount(12, 5), '12, 24, 36, 48, 60');
+  assert.equal(skipCount(12, 8), '12, 24, 36, … 96');
+  assert.equal(skipCount(10000, 100), '10,000, 20,000, 30,000, … 1,000,000');
+});
+
+test('boxText', () => {
+  assert.equal(boxText([2, 3, 4]), '2 × 3 × 4');
+  assert.equal(boxText([100, 100, 100]), '100 × 100 × 100');
 });

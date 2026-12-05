@@ -217,9 +217,10 @@ The mode tabs are Build, Predict, Hunt, Composite and Missing side. Keys 1 to 5 
 - **Before the reveal,** the stage shows one slice, the face made by the two known sides (for a missing height, that's the base layer). An arrow with a "?" points along the missing direction. No outline of the full box is shown, so students can't count to the answer.
 - **Reveal:** slices stack along the missing direction while a counter climbs (12, 24, 36) until it reaches the volume. In solid mode, the shape grows smoothly and the counter ticks at each unit line. Then the right column shows:
   - 36 ÷ 12 = 3
-  - Missing side: 3
+  - Missing side: 3 units
 
   The answer gets the highlighter mark.
+- *(Added 2026-12-05.)* The right column always shows the volume, "V = 36 cubic units". Reveal first adds the slice, "Base: 4 × 3 = 12 cubes" ("Layer" when the missing side is the length or width), then the counter as a line, "12, 24, 36" (past five numbers, "12, 24, 36, … 96"). Picking the chosen side again hides it again, for another try.
 
 ---
 
@@ -254,7 +255,7 @@ One cube always equals one cubic unit of the chosen kind. The setting applies to
 
 | Key | Action |
 |---|---|
-| Space | Build, or Reveal in Predict and Missing side |
+| Space | Build, or Reveal in Predict and Missing side, or Check in Hunt *(Check added 2026-12-05)* |
 | H | Hide or show numbers (Predict) |
 | L | Separate or join layers (Build); Split or Join (Composite) |
 | X | Hidden cubes on or off (Build) |

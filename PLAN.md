@@ -9,7 +9,8 @@ Drafted 2026-12-04 from `SPEC.md`. `SPEC.md` stays the source of truth; this fil
 | 1. Foundation and layout shell | Done 2026-12-04. Redesigned the same day after your review, and you approved the dark look |
 | 2. The 3D stage | Done 2026-12-05 |
 | 3. Build mode | Done 2026-12-05 |
-| 4 to 6 | Not started |
+| 4. The other four modes | Done 2026-12-05 |
+| 5 and 6 | Not started |
 
 **Redesign (2026-12-04).** You found the first layout awful: buttons out of line, huge clunky text, and the picture stuck on the left. It isn't beautiful or elegant. Following your concept art, the 3D picture is now centered, with a narrow column of controls on the left and the equations on the right. Text is small and quiet, and the look is dark and glowing. SPEC §1, §2, §3.4, §4, §5 and §10 now describe this. Dark is the default. The light "paper" version stays behind `?theme=light`.
 
@@ -52,6 +53,29 @@ Drafted 2026-12-04 from `SPEC.md`. `SPEC.md` stays the source of truth; this fil
 - Sounds: a soft click per landing (at most 12 a second), a low thump per layer, and a gentle rising tone while a solid grows. Browsers only allow sound after the first click or key press, so the audio starts then. Reduce motion skips the build, so it skips these sounds too.
 - After closing the shortcut sheet, keys work right away, even while the sheet is still fading out.
 - How it was checked: in the app's browser (typing, Enter, Escape, ↑ ↓, every shortcut, the sheet, mute and settings saved across a reload) and in headless Chrome on the GPU (full-page screenshots through the build, pressing Build twice, a side change mid-build, Fast speed, height 24 to 25 with layers apart). A 12 × 12 × 12 build held 60 fps (worst frame 16.8 ms). Not yet heard on a classroom projector's speakers.
+
+**Phase 4 notes**
+
+- New files: `js/modes/predict.js`, `js/modes/composite.js` and `js/modes/missing.js`; `js/modes/hunt.js` was rewritten. The right-column pieces every mode shares now live in `ui.js`: numbers that count up or down, lines that fade in step with a build, "?" in place of numbers, and the highlighter mark. `growTimeline`, `skipCount` and `boxText` in `math.js` have tests (20 pass).
+- Keys: Space is Build, Reveal or Check (Check in Hunt is new, and SPEC §7 says so). Tab goes from field to field; − and + aren't Tab stops, since ↑ and ↓ in a field do the same. Every control can be reached with Tab and shows a focus ring, and a hidden mode's controls are never reached.
+- Predict:
+  - A new difficulty deals a new box at once. A side typed by hand is a new box to predict, so the numbers hide again.
+  - "Everything" is greyed out while any side is over 12 (drawn as a solid), which covers Big and boxes typed by hand.
+  - Changing Hide covers the answer again, even after Reveal.
+  - The timer stops and refills on Reveal, Random box and a mode change, and Stop refills it too. With reduce motion the ring steps once a second.
+- Hunt:
+  - The stage always shows the box in the fields, starting at 1 × 1 × 1. Picking a box on the shelf also puts its sides in the fields.
+  - After the build, a copy of the box's picture glides from the stage to its place on the shelf (0.7 s), and the count goes up as it lands. Finding a box shown in outline (after Show the rest) moves it into the found group.
+  - A target no box fits, like 997, says "No box fits with sides up to 100."
+- Composite:
+  - B starts as A's last layer lands. When both builds together would pass 8 s, they speed up to fit.
+  - The A and B tags stay off the other box: each tries above, left, right, then below, and eases to its new spot when the shape changes.
+  - On Top, B's length and width stop at A's, and the line under the field says so ("Use 1 to 4").
+- Missing side:
+  - The volume shows from the start. Reveal adds "Base: 4 × 3 = 12 cubes" (or "Layer"), the running count "12, 24, 36", then "36 ÷ 12 = 3" and "Missing side: 3 units" with the highlighter. SPEC §4.5 now lists these lines.
+  - The first slice lights up for 0.6 s before the stack grows, so the class sees the 12 first. Slices of cubes land 0.6 s apart (closer if that would pass 8 s); a solid grows in 2 to 4 s.
+- Fixes along the way: during the highlighter sweep, text not yet marked went dark on the dark background; the text color now sweeps with the mark. Lines that shrink to fit didn't fade out with the others; now they do.
+- How it was checked: real keyboard input, then mouse clicks only, sent to headless Chrome on the GPU, mode by mode (Tab order, every shortcut, typing, Enter on buttons, every button), plus the app's browser. Layout at 1920 × 1080, 1280 × 720 and 1024 × 768 with the largest numbers (`?worst`), and the light theme. Builds recorded frame by frame for Missing side (height, length, a 100 × 100 × 100 solid), Composite, and Hunt's glide.
 
 ---
 

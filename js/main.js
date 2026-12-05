@@ -1,13 +1,14 @@
 // Starts the app, switches modes, handles shortcuts and saves settings.
-// Build mode lives in modes/build.js. The other modes come in Phase 4; until
-// then their stage shows the box from their side controls.
+// Each mode lives in its own file in modes/ and keeps its own box.
 
-import { MODES, STORAGE_KEY, DEFAULTS, UNITS, HUNT_MAX } from './config.js';
-import { boxesWithVolume } from './math.js';
-import { renderSides, renderSidesAB, stepper, initSegmented, isTyping, fitWidth, readSides } from './ui.js';
-import { boxThumb } from './modes/hunt.js';
+import { MODES, STORAGE_KEY, DEFAULTS, UNITS, DIFFICULTY } from './config.js';
+import { renderSides, renderSidesAB, initSegmented, isTyping, fitWidth } from './ui.js';
 import { createStage } from './scene.js';
 import { createBuildMode } from './modes/build.js';
+import { createPredictMode } from './modes/predict.js';
+import { createHuntMode } from './modes/hunt.js';
+import { createCompositeMode } from './modes/composite.js';
+import { createMissingMode } from './modes/missing.js';
 import * as sound from './sound.js';
 
 const params = new URLSearchParams(location.search);
@@ -59,29 +60,30 @@ for (const container of document.querySelectorAll('[data-sides-ab]')) {
   renderSidesAB(container, a, b);
 }
 
-for (const slot of document.querySelectorAll('[data-stepper]')) {
-  slot.replaceWith(stepper({ name: 'Volume', value: WORST ? slot.dataset.worstValue : slot.dataset.value, max: HUNT_MAX }));
+// Speed and Auto/Solid, at the bottom of the left column (each mode sets up its own)
+initSegmented(document.querySelector('[data-seg="speed"]'), settings.speed, (value) => {
+  settings.speed = value;
+  saveSettings();
+});
+const drawSeg = initSegmented(document.querySelector('[data-seg="draw"]'), settings.draw, (value) => setDraw(value));
+function setDraw(value) {
+  if (drawSeg.value !== value) drawSeg.set(value);
+  settings.draw = value;
+  saveSettings();
+  stage.setForceSolid(value === 'solid');
 }
 
-const segs = {};
-for (const seg of document.querySelectorAll('[data-seg]')) {
-  const key = seg.dataset.seg;
-  if (key === 'mode') continue;
-  const initial = {
-    speed: settings.speed,
-    draw: settings.draw,
-    hide: WORST ? 'total' : 'all',
-    timer: String(DEFAULTS.timer),
-    attach: DEFAULTS.composite.attach,
-    which: DEFAULTS.missingWhich,
-  }[key];
-  segs[key] = initSegmented(seg, initial, (value) => {
-    if (key === 'speed' || key === 'draw') {
-      settings[key] = value;
-      saveSettings();
-    }
-    if (key === 'draw') stage.setForceSolid(value === 'solid');
-    if (key === 'hide' || key === 'attach' || key === 'which') showStage();
+// One difficulty, shown in both Predict and Missing side. A new choice deals a
+// new box (or problem) at once.
+let difficulty = DEFAULTS.difficulty;
+const difficultyMenus = [...document.querySelectorAll('[data-difficulty]')];
+for (const menu of difficultyMenus) {
+  menu.value = difficulty;
+  menu.addEventListener('change', () => {
+    difficulty = DIFFICULTY[menu.value] ? menu.value : DEFAULTS.difficulty;
+    for (const other of difficultyMenus) other.value = difficulty;
+    menu.blur(); // so the shortcuts work again right away
+    modes[currentMode()]?.onDifficulty?.();
   });
 }
 
@@ -91,7 +93,7 @@ units.addEventListener('change', () => {
   settings.units = units.value;
   saveSettings();
   stage.setUnits(UNITS[settings.units]);
-  buildMode.setUnits();
+  for (const mode of Object.values(modes)) mode.setUnits();
   units.blur(); // so the shortcuts work again right away
 });
 
@@ -111,29 +113,9 @@ showMute();
 sound.setMuted(settings.muted);
 sound.unlock();
 
-// ---------- Hunt shelf (sample content for the layout) ----------
-
-const shelf = document.getElementById('shelf');
-const shelfBoxes = boxesWithVolume(WORST ? 1000 : DEFAULTS.huntTarget);
-const foundCount = WORST ? 5 : 3;
-shelf.replaceChildren(...shelfBoxes.map((box, i) => {
-  const item = document.createElement('button');
-  item.className = `shelf-item${i >= foundCount ? ' is-missing' : ''}`;
-  const label = document.createElement('span');
-  label.textContent = box.join(' × ');
-  item.append(boxThumb(box), label);
-  return item;
-}));
-
-// ---------- Worst-case text ----------
-
-if (WORST) {
-  for (const el of document.querySelectorAll('[data-worst]')) el.textContent = el.dataset.worst;
-}
-
 // ---------- Math lines fit the right rail ----------
 
-const fitMath = () => document.querySelectorAll('.rail-right :is(.eq-stack, .line, .eq, .result, .note)').forEach(fitWidth);
+const fitMath = () => document.querySelectorAll('.rail-right :is(.eq-stack, .line, .eq, .result, .progress)').forEach(fitWidth);
 new ResizeObserver(fitMath).observe(document.querySelector('.rail-right'));
 
 // ---------- Stage ----------
@@ -148,82 +130,44 @@ const stage = createStage({
 stage.setUnits(UNITS[settings.units]);
 stage.setForceSolid(settings.draw === 'solid');
 
-const buildMode = createBuildMode({
+// ---------- Modes ----------
+
+const shared = {
   stage,
-  controls: document.querySelector('.rail-left [data-mode="build"]'),
-  out: document.querySelector('[data-out="build"]'),
   getSpeed: () => settings.speed,
   getUnits: () => UNITS[settings.units],
+  getDifficulty: () => difficulty,
+};
+const panes = (mode) => ({
+  controls: document.querySelector(`.rail-left [data-mode="${mode}"]`),
+  out: document.querySelector(`[data-out="${mode}"]`),
 });
+const modes = {
+  build: createBuildMode({ ...shared, ...panes('build') }),
+  predict: createPredictMode({ ...shared, ...panes('predict'), timerEl: document.getElementById('timer') }),
+  hunt: createHuntMode({ ...shared, ...panes('hunt'), worst: WORST }),
+  composite: createCompositeMode({ ...shared, ...panes('composite') }),
+  missing: createMissingMode({ ...shared, ...panes('missing') }),
+};
+const currentMode = () => document.body.dataset.mode;
 
-const sidesOf = (mode) => readSides(document.querySelector(`[data-sides="${mode}"]`));
-const AXES = { length: 0, width: 1, height: 2 };
-
-// What the stage shows in each mode, from that mode's side controls.
-function sceneFor(mode) {
-  if (mode === 'composite') {
-    const all = readSides(document.querySelector('[data-sides-ab]'));
-    const a = [all[0], all[2], all[4]];
-    const b = [all[1], all[3], all[5]];
-    const attach = segs.attach?.value ?? 'right';
-    // Right: against A's right face, lined up with its front edge.
-    // Back: against A's back face, lined up with its left edge. Top: on A, at its back-left corner.
-    const at = {
-      right: [a[0], 0, a[1] - b[1]],
-      back: [0, 0, -b[1]],
-      top: [0, a[2], 0],
-    }[attach];
-    return {
-      shapes: [
-        { id: 'main', at: [0, 0, 0], size: a, tag: 'A' },
-        { id: 'b', at, size: b, colors: 'highlight', tag: 'B' },
-      ],
-    };
-  }
-  if (mode === 'missing') {
-    // One slice made by the two known sides, and a "?" arrow along the missing one
-    const sides = sidesOf('missing');
-    const which = segs.which?.value === 'random' ? 'height' : (segs.which?.value ?? 'height');
-    const axis = AXES[which];
-    const size = sides.map((v, i) => (i === axis ? 1 : v));
-    const labels = sides.map((v, i) => (i === axis ? null : v));
-    const center = [size[0] / 2, size[2] / 2, size[1] / 2];
-    const dir = [[1, 0, 0], [0, 0, 1], [0, 1, 0]][axis];
-    const at = center.map((c, i) => c + dir[i] * ([size[0], size[2], size[1]][i] / 2 + 0.15));
-    return { shapes: [{ at: [0, 0, 0], size, labels }], arrow: { at, dir } };
-  }
-  const sides = sidesOf(mode);
-  const hideAll = mode === 'predict' && segs.hide?.value === 'all';
-  return { shapes: [{ at: [0, 0, 0], size: sides, labels: hideAll ? ['?', '?', '?'] : sides }] };
-}
-
-function showStage() {
-  const mode = document.body.dataset.mode;
-  if (mode === 'build') {
-    buildMode.enter();
-    return;
-  }
-  const { shapes, arrow } = sceneFor(mode);
-  stage.setShapes(shapes, { arrow });
-}
-
-document.addEventListener('side-change', () => {
-  if (document.body.dataset.mode === 'build') buildMode.onSides();
-  else showStage();
-});
+// A side, or Hunt's target, changed: the mode on screen follows
+document.addEventListener('side-change', (event) => modes[currentMode()]?.onSides(event));
 
 for (const button of document.querySelectorAll('.views button')) {
   button.addEventListener('click', () => stage.setView(button.dataset.value));
 }
 
-// ---------- Modes ----------
-
 const modeSeg = document.querySelector('[data-seg="mode"]');
 const modeTabs = initSegmented(modeSeg, settings.mode, (mode) => setMode(mode));
+let started = false;
 
+// Both columns crossfade (CSS) and the stage eases to the new mode's shape
 function setMode(mode) {
   if (!MODES.includes(mode)) return;
-  if (document.body.dataset.mode === 'build' && mode !== 'build') buildMode.leave();
+  if (started && mode === currentMode()) return;
+  if (started) modes[currentMode()].leave();
+  started = true;
   document.body.dataset.mode = mode;
   if (modeTabs.value !== mode) modeTabs.set(mode);
   for (const pane of document.querySelectorAll('.mode-pane')) {
@@ -231,7 +175,7 @@ function setMode(mode) {
   }
   settings.mode = mode;
   saveSettings();
-  showStage();
+  modes[mode].enter();
 }
 
 // ---------- Shortcut sheet ----------
@@ -256,12 +200,6 @@ sheet.addEventListener('click', (event) => {
 
 // ---------- Keyboard ----------
 
-// Clicks a button in the current mode's controls, if it's there and usable.
-function press(selector) {
-  const button = document.querySelector(`.rail-left .mode-pane.is-active ${selector}`);
-  if (button && !button.disabled) button.click();
-}
-
 document.addEventListener('keydown', (event) => {
   if (isTyping() || event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
@@ -271,21 +209,16 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     return;
   }
-  const mode = document.body.dataset.mode;
+  const modeKeys = modes[currentMode()].keys;
   let handled = true;
   if (/^[1-5]$/.test(key)) {
     setMode(MODES[Number(key) - 1]);
   } else if (key === ' ') {
-    // Space always means Build (or Reveal), never "press the focused button"
-    if (!event.repeat) {
-      if (mode === 'build') buildMode.build();
-      else press('[data-action="reveal"], [data-action="build"]');
-    }
-  } else if (key === 'l') {
-    if (mode === 'build') buildMode.toggleLayers();
-    else press('[data-toggle="split"]');
-  } else if (key === 'x') {
-    if (mode === 'build') buildMode.toggleHidden();
+    // Space always means Build, Reveal or Check, never "press the focused button"
+    if (!event.repeat) modeKeys[' ']?.();
+  } else if ('lxhrt'.includes(key) && key.length === 1) {
+    // L layers or Split, X hidden cubes, H hide, R random box or new problem, T timer
+    if (!event.repeat) modeKeys[key]?.();
   } else if (key === 'm') {
     mute.click();
   } else if (key === '0') {
@@ -295,10 +228,7 @@ document.addEventListener('keydown', (event) => {
   } else if (key === 'ArrowUp' || key === 'ArrowDown') {
     stage.tilt(key === 'ArrowUp' ? 10 : -10);
   } else if (key === 's') {
-    segs.draw?.set(settings.draw === 'solid' ? 'auto' : 'solid');
-    settings.draw = segs.draw.value;
-    saveSettings();
-    stage.setForceSolid(settings.draw === 'solid');
+    setDraw(settings.draw === 'solid' ? 'auto' : 'solid');
   } else if (key === '?' || key === '/') {
     toggleSheet(true);
   } else {

@@ -125,3 +125,14 @@ export function rise(ms) {
     }
   };
 }
+
+// The sounds that go with a build's events (see build() in scene.js):
+// clicks as cubes land, a thump per layer, and a rising tone for a solid.
+// Returns stop() for a rising tone, so a cancelled build goes quiet.
+export function forBuild(event, style) {
+  if (event.type === 'land') click();
+  else if (event.type === 'base' && style === 'solid') thump();
+  else if (event.type === 'layer' && style === 'cubes') thump();
+  else if (event.type === 'rise') return rise(event.ms);
+  return null;
+}

@@ -1,7 +1,10 @@
-// Panel building blocks: side controls and segmented controls.
+// Panel building blocks: side controls, segmented controls, and the lines of
+// math in the right column (numbers that count, "?" before a reveal, lines
+// that fade in step with a build).
 
-import { MIN_SIDE, MAX_SIDE } from './config.js';
+import { MIN_SIDE, MAX_SIDE, DURATION, EASE } from './config.js';
 import { formatNumber, parseSide } from './math.js';
+import { tween, reducedMotion } from './anim.js';
 
 const ICONS = {
   minus: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10"/></svg>',
@@ -42,8 +45,9 @@ export function stepper({ name, value, hidden = false, min = MIN_SIDE, max = MAX
     spellcheck: 'false',
     'aria-label': name,
   });
-  const minus = h('button', { class: 'step', 'aria-label': `${name} down`, html: ICONS.minus });
-  const plus = h('button', { class: 'step', 'aria-label': `${name} up`, html: ICONS.plus });
+  // Tab goes from field to field; in a field, ↑ and ↓ do what − and + do
+  const minus = h('button', { class: 'step', tabindex: '-1', 'aria-label': `${name} down`, html: ICONS.minus });
+  const plus = h('button', { class: 'step', tabindex: '-1', 'aria-label': `${name} up`, html: ICONS.plus });
   const error = h('div', { class: 'field-error', role: 'status' }, `Use ${min} to ${formatNumber(max)}`);
   const root = h('div', { class: 'stepper' }, minus, input, plus, error);
   let current = Number(value);
@@ -151,6 +155,16 @@ export function stepper({ name, value, hidden = false, min = MIN_SIDE, max = MAX
       commit(next);
     }
   };
+  // A new largest value (Composite's Box B on top of A). A side over it
+  // shrinks to fit without telling the page; the caller redraws once.
+  root.setMax = (next) => {
+    max = next;
+    error.textContent = `Use ${min} to ${formatNumber(max)}`;
+    if (current > max) {
+      current = max;
+      show();
+    }
+  };
   root.setHidden = (on) => {
     isHidden = on;
     input.readOnly = on;
@@ -196,8 +210,10 @@ export function renderSidesAB(container, a, b) {
   container.replaceChildren(...cells);
 }
 
-// Segmented control (also the mode tabs). Returns { set(value, animate), value }.
-export function initSegmented(seg, value, onChange) {
+// Segmented control (also the mode tabs). Returns { set(value, animate),
+// value, setDisabled(value, on) }. With repeat, clicking the chosen option
+// calls onChange again (Missing side hides the same side again).
+export function initSegmented(seg, value, onChange, { repeat = false } = {}) {
   const thumb = h('span', { class: 'seg-thumb', 'aria-hidden': 'true' });
   seg.prepend(thumb);
   const buttons = [...seg.querySelectorAll('button')];
@@ -220,14 +236,21 @@ export function initSegmented(seg, value, onChange) {
 
   for (const b of buttons) {
     b.addEventListener('click', () => {
-      if (b.dataset.value === current) return;
+      if (b.dataset.value === current && !repeat) return;
       set(b.dataset.value);
       onChange?.(current);
     });
   }
   new ResizeObserver(() => place(false)).observe(seg);
   set(current, false);
-  return { set, get value() { return current; } };
+  return {
+    set,
+    get value() { return current; },
+    setDisabled(name, on) {
+      const button = buttons.find((b) => b.dataset.value === name);
+      if (button) button.disabled = on;
+    },
+  };
 }
 
 // Shrinks a line of math that is wider than its column (only big numbers do
@@ -249,3 +272,202 @@ export function isTyping() {
   if (!el) return false;
   return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
 }
+
+export const plural = (n, one, many) => (n === 1 ? one : many);
+
+// The numbers and words in one mode's right column. Each number has a name and
+// can appear in several places; set() makes them count to new values. While
+// masked, every number reads "?" (Predict before Reveal). Lines made with
+// step() keep their space and fade in and out with show().
+export function createReadout(root, getUnits) {
+  const counters = new Map(); // name -> [span, ...]
+  const shown = new Map();    // name -> the value on screen
+  const tweens = new Map();
+  const words = [];           // [span, (values, units) => text]
+  let values = {};
+  let masked = false;
+
+  const fit = () => root.querySelectorAll('.line, .eq-stack, .eq, .result, .progress').forEach(fitWidth);
+
+  function num(name) {
+    const el = h('span', { class: 'n' });
+    if (!counters.has(name)) counters.set(name, []);
+    counters.get(name).push(el);
+    return el;
+  }
+
+  function word(text) {
+    const el = h('span');
+    words.push([el, text]);
+    return el;
+  }
+
+  function step(el, name) {
+    el.classList.add('seq');
+    el.dataset.step = name;
+    el.setAttribute('aria-hidden', '');
+    return el;
+  }
+
+  function paint(name, value) {
+    const text = masked ? '?' : formatNumber(Math.round(value));
+    for (const el of counters.get(name)) el.textContent = text;
+  }
+
+  function paintWords() {
+    const units = getUnits();
+    for (const [el, text] of words) el.textContent = text(masked ? {} : values, units);
+  }
+
+  function set(next, animate = false) {
+    values = { ...values, ...next };
+    for (const [name, value] of Object.entries(next)) {
+      if (!counters.has(name)) continue;
+      tweens.get(name)?.cancel();
+      const from = shown.get(name) ?? value;
+      shown.set(name, value);
+      if (!animate || masked || from === value) {
+        paint(name, value);
+        continue;
+      }
+      tweens.set(name, tween(DURATION.count, (t) => {
+        paint(name, from + (value - from) * t);
+        fit();
+      }));
+    }
+    paintWords();
+    fit();
+  }
+
+  function mask(on) {
+    masked = on;
+    for (const name of counters.keys()) {
+      tweens.get(name)?.cancel();
+      paint(name, shown.get(name) ?? 0);
+    }
+    paintWords();
+    fit();
+  }
+
+  // Fades the lines with these step names in (or out); true means every line.
+  function show(names, on = true) {
+    for (const el of root.querySelectorAll('.seq')) {
+      if (names !== true && !names.includes(el.dataset.step)) continue;
+      el.classList.toggle('is-shown', on);
+      el.toggleAttribute('aria-hidden', !on); // screen readers skip lines not shown
+    }
+  }
+
+  return {
+    num, word, step, set, mask, show, fit,
+    refresh() { paintWords(); fit(); },
+    get values() { return values; },
+  };
+}
+
+// A highlighter mark around an answer. It sweeps on when shown.
+export function answerMark(...parts) {
+  return h('mark', { class: 'hl is-off' }, ...parts);
+}
+
+// Build and Predict: the base, a running count of layers, then V = l × w × h
+// one step per line, then V = B × h. During a build they fade away and come
+// back in step with it (onBuild takes the build's events, see scene.js).
+export function createVolumeLines(out, getUnits) {
+  const r = createReadout(out, getUnits);
+  const mark = answerMark(r.num('V'), ' ', r.word((v, u) => plural(v.V, ...u.volume)));
+  out.append(
+    h('div', { class: 'out' },
+      r.step(h('p', { class: 'line' }, 'Base: ', r.num('l'), ' × ', r.num('w'), ' = ', r.num('B'), ' ', r.word((v) => plural(v.B, 'cube', 'cubes'))), 'base'),
+      r.step(h('p', { class: 'line' }, r.num('B'), ' × ', r.num('k'), ' ', r.word((v) => plural(v.k, 'layer', 'layers')), ' = ', r.num('Vk')), 'layers')),
+    h('div', { class: 'eq-stack' },
+      r.step(h('span', {}, 'V'), 'v1'), r.step(h('span', {}, '= l × w × h'), 'v1'),
+      r.step(h('span'), 'v2'), r.step(h('span', {}, '= ', r.num('l'), ' × ', r.num('w'), ' × ', r.num('h')), 'v2'),
+      r.step(h('span'), 'v3'), r.step(h('span', { class: 'result' }, '= ', mark), 'v3')),
+    r.step(h('p', { class: 'line quiet' }, 'V = B × h = ', r.num('B'), ' × ', r.num('h'), ' = ', r.num('V')), 'bh'),
+  );
+  const STEPS = ['base', 'layers', 'v1', 'v2', 'v3', 'bh'];
+  const valuesFor = ([l, w, hh], k = hh) => ({ l, w, h: hh, B: l * w, k, Vk: l * w * k, V: l * w * hh });
+  let box = [1, 1, 1];
+  let timers = [];
+  const clearTimers = () => {
+    for (const id of timers) clearTimeout(id);
+    timers = [];
+  };
+
+  // Every line showing, its numbers counting to this box's values.
+  function showAll(next, animate) {
+    clearTimers();
+    box = next;
+    r.set(valuesFor(box), animate);
+    r.show(STEPS);
+    mark.classList.remove('is-off');
+  }
+
+  return {
+    readout: r,
+    showAll,
+    // A build starts: every line fades away until the build brings it back.
+    startBuild(next) {
+      clearTimers();
+      box = next;
+      r.show(STEPS, false);
+      mark.classList.add('is-off');
+    },
+    // onAnswer runs as the highlighter sweeps over the answer.
+    onBuild(event, onAnswer) {
+      const v = valuesFor(box);
+      if (event.type === 'base') {
+        r.set({ ...v, k: 1, Vk: v.B });
+        r.show(['base']);
+      } else if (event.type === 'layer') {
+        r.set({ ...v, k: event.k, Vk: v.B * event.k });
+        r.show(['layers']);
+      } else if (event.type === 'done') {
+        r.set(v);
+        // V = l × w × h, then the numbers, then the answer, one line at a time
+        const quiet = reducedMotion();
+        const stagger = quiet ? 0 : 170;
+        ['layers', 'v1', 'v2', 'v3'].forEach((name, i) => {
+          timers.push(setTimeout(() => r.show([name]), i * stagger));
+        });
+        timers.push(setTimeout(() => {
+          mark.classList.remove('is-off');
+          onAnswer?.();
+        }, 3 * stagger + (quiet ? 0 : 120)));
+        timers.push(setTimeout(() => r.show(['bh']), 4 * stagger + (quiet ? 0 : 300)));
+      } else if (event.type === 'cancel') {
+        showAll(box, true);
+      }
+    },
+    // Before a reveal: every number reads "?" and the answer has no mark.
+    mask(on) {
+      r.mask(on);
+      if (on) {
+        clearTimers();
+        mark.classList.add('is-off');
+      }
+    },
+    fit: r.fit,
+    setUnits: r.refresh,
+  };
+}
+
+// Moves the children of container from where they were to where they are
+// after change() runs, so nothing on the Found shelf jumps.
+export function flip(container, change) {
+  const before = new Map([...container.children].map((el) => [el, el.getBoundingClientRect()]));
+  change();
+  if (reducedMotion()) return;
+  for (const el of container.children) {
+    const was = before.get(el);
+    if (!was) continue;
+    const now = el.getBoundingClientRect();
+    const dx = was.left - now.left;
+    const dy = was.top - now.top;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+    el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: DURATION.camera, easing: CSS_EASE });
+  }
+}
+
+export const CSS_EASE = `cubic-bezier(${EASE.join(', ')})`; // the one easing curve, for CSS and the Web Animations API
