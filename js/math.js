@@ -1,0 +1,88 @@
+// Pure functions only: no DOM, no Three.js. Tested with `node --test tests/`.
+
+export function volume(l, w, h) {
+  return l * w * h;
+}
+
+// Cubes you can't see from the start view (top, front and right side showing).
+export function hiddenCount(l, w, h) {
+  return Math.max(0, l - 1) * Math.max(0, w - 1) * Math.max(0, h - 1);
+}
+
+// "cubes" when every side fits the cube limit and Solid isn't forced, otherwise "solid".
+export function renderStyle(sides, cubeLimit, forceSolid) {
+  if (forceSolid) return 'solid';
+  return sides.some((s) => s > cubeLimit) ? 'solid' : 'cubes';
+}
+
+// Every box with volume n and no side over maxSide, as sorted triples a ≤ b ≤ c.
+// Turned boxes count once. Listed by a, then b.
+export function boxesWithVolume(n, maxSide = 100) {
+  const boxes = [];
+  for (let a = 1; a * a * a <= n; a++) {
+    if (n % a !== 0) continue;
+    const rest = n / a;
+    for (let b = a; b * b <= rest; b++) {
+      if (rest % b !== 0) continue;
+      const c = rest / b;
+      if (c <= maxSide) boxes.push([a, b, c]);
+    }
+  }
+  return boxes;
+}
+
+export function sortedSides(box) {
+  return [...box].sort((x, y) => x - y);
+}
+
+// Turned boxes are the same box: compare sorted side lengths.
+export function sameBox(a, b) {
+  const sa = sortedSides(a);
+  const sb = sortedSides(b);
+  return sa.length === sb.length && sa.every((s, i) => s === sb[i]);
+}
+
+export function randomInt(min, max, random = Math.random) {
+  return min + Math.floor(random() * (max - min + 1));
+}
+
+// [length, width, height], each a whole number from minSide to maxSide.
+export function randomBox(minSide, maxSide, random = Math.random) {
+  return [0, 1, 2].map(() => randomInt(minSide, maxSide, random));
+}
+
+export function missingSide(volumeValue, side1, side2) {
+  return volumeValue / (side1 * side2);
+}
+
+// How often the solid's grid draws a line: every 1, 5 or 10 units.
+// unitPixels is how many screen pixels one unit covers.
+export function gridStep(unitPixels, minPixels = 8) {
+  if (unitPixels >= minPixels) return 1;
+  if (unitPixels * 5 >= minPixels) return 5;
+  return 10;
+}
+
+// 1000000 -> "1,000,000"
+export function formatNumber(n) {
+  const sign = n < 0 ? '-' : '';
+  const digits = String(Math.trunc(Math.abs(n)));
+  return sign + digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+// A whole number from 1 to max, or null. Accepts surrounding spaces and commas ("1,000").
+export function parseSide(text, min = 1, max = 100) {
+  const cleaned = String(text).trim().replace(/,/g, '');
+  if (!/^\d+$/.test(cleaned)) return null;
+  const n = Number(cleaned);
+  return n >= min && n <= max ? n : null;
+}
+
+// Unit words. units is an entry from UNITS in config.js.
+export function sideLabel(n, units) {
+  return `${formatNumber(n)} ${n === 1 ? units.side[0] : units.side[1]}`;
+}
+
+export function volumeLabel(n, units) {
+  return `${formatNumber(n)} ${n === 1 ? units.volume[0] : units.volume[1]}`;
+}

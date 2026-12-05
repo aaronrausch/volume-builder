@@ -1,0 +1,92 @@
+// Every limit, timing and color lives here, so a change starts in one place.
+
+// Box sizes
+export const CUBE_LIMIT = 12;   // Up to this many per side, the box is drawn as separate cubes
+export const MAX_SIDE = 100;    // Largest side the controls allow
+export const MIN_SIDE = 1;
+export const HUNT_MAX = 1000;   // Largest Hunt target volume
+export const LAYERS_MAX = 24;   // Above this height, "Separate layers" is hidden
+
+// Motion: one easing curve and a small set of durations (milliseconds)
+export const EASE = [0.22, 1, 0.36, 1];
+export const DURATION = {
+  ui: 150,         // buttons, panel crossfades
+  small3d: 250,    // cubes fading and scaling in or out
+  crossfade: 400,  // cubes <-> solid when a side crosses CUBE_LIMIT
+  layers: 400,     // separate or join layers
+  camera: 500,     // view buttons, auto-fit
+  split: 500,      // Composite split or join
+  count: 400,      // numbers counting to a new value
+};
+
+// Build animation (seconds at Normal speed)
+export const BUILD = {
+  oneAtATimeMax: 30,     // bases with this many cubes or fewer drop one cube at a time
+  baseSeconds: [2, 4],   // cube base layer takes about this long
+  layerGap: 0.6,         // time between layers, before shrinking for tall boxes
+  solidBaseSeconds: 1,   // solid: the base slab sweeps across the floor
+  solidRiseSeconds: [2, 4],
+  maxSeconds: 8,         // no build runs longer than this at Normal speed
+};
+export const SPEEDS = { slow: 2, normal: 1, fast: 0.4 }; // multiplies every build time
+
+// Modes
+export const MODES = ['build', 'predict', 'hunt', 'composite', 'missing'];
+export const DEFAULTS = {
+  build: [4, 3, 3],
+  composite: { a: [4, 3, 2], b: [2, 3, 4], attach: 'right' },
+  huntTarget: 24,
+  missingWhich: 'height',
+  difficulty: 'upTo8',
+  timer: 30,
+};
+export const HUNT_QUICK_PICKS = [12, 24, 36, 48, 60, 64];
+export const TIMER_CHOICES = [15, 30, 60];
+export const TIMER_TICKS = 5; // soft tick in each of the last 5 seconds
+
+// Random box sizes for Predict and Missing side. Big boxes always show as solids.
+export const DIFFICULTY = {
+  upTo5: { label: 'Up to 5', min: 2, max: 5 },
+  upTo8: { label: 'Up to 8', min: 2, max: 8 },
+  upTo12: { label: 'Up to 12', min: 2, max: 12 },
+  big: { label: 'Big', min: 13, max: 50 },
+};
+
+// Units: one cube is always one cubic unit of the chosen kind
+export const UNITS = {
+  units: { menu: 'cubic units', side: ['unit', 'units'], volume: ['cubic unit', 'cubic units'] },
+  cm: { menu: 'cm³', side: ['cm', 'cm'], volume: ['cm³', 'cm³'] },
+  in: { menu: 'in³', side: ['in', 'in'], volume: ['in³', 'in³'] },
+  ft: { menu: 'ft³', side: ['ft', 'ft'], volume: ['ft³', 'ft³'] },
+};
+
+// Solid grid: a line every 1, 5 or 10 units, whichever keeps lines at least this far apart on screen
+export const GRID_MIN_PX = 8;
+export const GRID_OPACITY = 0.3;
+
+// Rendering
+export const MAX_PIXEL_RATIO = 2;
+export const CUBE_GAP = 0.02;   // hairline gap between cubes, as a fraction of one cube
+export const FIT_FILL = 0.7;    // auto-fit: the shape fills about this much of the stage
+// The textbook view: turned toward the right side and tilted down to show the top (degrees)
+export const START_VIEW = { turn: 35, tilt: 28 };
+
+// Sound
+export const MAX_CLICKS_PER_SECOND = 12;
+
+// Saved in localStorage. Nothing else is stored.
+export const STORAGE_KEY = 'volume-builder.settings';
+
+// Colors
+export const COLORS = {
+  paper: '#F7F4EC',
+  ink: '#1B2A41',
+  accent: '#A9480E',
+  highlight: '#FFD84D',
+};
+// Flat face shades: top, front, side, edges
+export const FACES = {
+  normal: { top: '#D6DDEA', front: '#9AAAC4', side: '#6B7FA3', edge: '#1B2A41' },
+  accent: { top: '#F2C9AB', front: '#D98A57', side: '#A9480E', edge: '#4A1F06' },
+  highlight: { top: '#FFE99A', front: '#FFD84D', side: '#D9AE1E', edge: '#5C4600' },
+};
