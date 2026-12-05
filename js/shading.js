@@ -5,9 +5,10 @@
 // so the 3D picture matches the rest of the page.
 
 import * as THREE from 'three';
-import { PALETTES, ROLE_COLORS, PAPER, INK } from './config.js';
+import { PALETTES, ROLE_COLORS, PAPER, INK, BACKGROUNDS } from './config.js';
+import { LAYER_COUNT, autoLayers, spreadLayers, layerFaces, toOklch, meanHue, hueSpread, meanChroma, hueStep } from './color.js';
 
-export const STOPS = 5; // colors up each face, from the bottom layer to the top
+export const STOPS = LAYER_COUNT; // colors up each face, from the bottom layer to the top
 
 export function rgb(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -27,30 +28,79 @@ function lighten(set) {
   return { top: soft(set.top, 0.6), front: soft(set.front, 0.42), side: soft(set.side, 0.3), edge: mixHex(set.side[0], INK, 0.45) };
 }
 
+// ---------- Palettes ----------
+
+// Layer palettes are built into faces once; Your own is rebuilt when the
+// teacher picks a color.
+const built = new Map();
+let ownPicks = [];
+export function setOwnColors(picks) {
+  ownPicks = [...picks];
+  built.delete('custom');
+}
+// Your own colors for every layer, picked or worked out, bottom first
+export const ownLayers = () => autoLayers(ownPicks);
+
+// The accent and partner for a set of layer colors: far round the wheel from
+// them, or pearl and gold when the layers already cover most of it
+const ROLE_HUES = Object.fromEntries(['pink', 'cyan', 'gold', 'sky'].map((r) => [r, toOklch(ROLE_COLORS[r].dark.front[1]).h]));
+function rolesFor(fronts) {
+  const colors = fronts.map(toOklch);
+  if (meanChroma(colors) < 0.04) return { accent: 'pink', partner: 'gold' };
+  if (hueSpread(colors) > 150) return { accent: 'pearl', partner: 'gold' };
+  const m = meanHue(colors);
+  const far = (names) => names.reduce((best, n) => (Math.abs(hueStep(m, ROLE_HUES[n])) > Math.abs(hueStep(m, ROLE_HUES[best])) ? n : best));
+  const accent = far(['pink', 'cyan', 'gold']);
+  return { accent, partner: far(['gold', 'sky', 'pink', 'cyan'].filter((n) => n !== accent)) };
+}
+
+function paletteDef(name) {
+  const key = PALETTES[name] ? name : 'ocean';
+  if (built.has(key)) return built.get(key);
+  const p = PALETTES[key];
+  let def = p;
+  if (p.own) {
+    const fronts = autoLayers(ownPicks);
+    def = { ...p, dark: layerFaces(fronts), ...rolesFor(fronts) };
+  } else if (p.layers) {
+    def = { ...p, dark: layerFaces(spreadLayers(p.layers)) };
+  }
+  built.set(key, def);
+  return def;
+}
+
 // One color set ({ top, front, side, edge, glow }) for a theme, palette and
 // role: 'normal' (the box), 'accent' (the newest layer, hidden cubes) or
 // 'highlight' (Composite's Box B).
 export function resolveSet(theme, palette, role) {
-  const p = PALETTES[palette] ?? PALETTES.ocean;
+  const p = paletteDef(palette);
   const source = role === 'normal' ? p : ROLE_COLORS[role === 'accent' ? p.accent : p.partner];
   const set = theme === 'light' ? source.light ?? lighten(source.dark) : source.dark;
   return { ...set, glow: theme === 'light' ? null : source.dark.glow };
 }
 
-// Every layer one color (the Layers palette), for the box's own color only
-export const banded = (palette, role) => role === 'normal' && Boolean(PALETTES[palette]?.bands);
+// How the layers take their colors, for the box's own color only:
+// 0 a smooth run up each face, 1 spread (each layer one color, stretched over
+// the box), 2 stacked (layer 1 the first color, layer 2 the next...)
+export function bandMode(palette, role) {
+  if (role !== 'normal') return 0;
+  return { spread: 1, stack: 2 }[paletteDef(palette).bands] ?? 0;
+}
 
 // The floor glow under each box: its accent's glow
 export function floorColor(theme, palette) {
   return theme === 'light' ? null : resolveSet(theme, palette, 'accent').glow;
 }
 
-// STOPS colors from a face's 2 or 5
+// STOPS colors from a face's list, spread evenly from the first to the last
 function ramp(list) {
-  if (list.length === STOPS) return list.map(rgb);
-  const a = rgb(list[0]);
-  const b = rgb(list[list.length - 1]);
-  return Array.from({ length: STOPS }, (_, i) => a.clone().lerp(b, i / (STOPS - 1)));
+  const n = list.length;
+  if (n === 1) return Array.from({ length: STOPS }, () => rgb(list[0]));
+  return Array.from({ length: STOPS }, (_, i) => {
+    const x = (i * (n - 1)) / (STOPS - 1);
+    const k = Math.min(Math.floor(x), n - 2);
+    return rgb(list[k]).lerp(rgb(list[k + 1]), x - k);
+  });
 }
 
 // For the GPU: the top's stops, the front's, the side's, then the edge.
@@ -59,9 +109,18 @@ export function colorSet(theme, palette, role) {
   return [...ramp(set.top), ...ramp(set.front), ...ramp(set.side), rgb(set.edge)];
 }
 
-// The page background behind the stage, which fading cubes blend toward.
-export function backgroundColor(theme) {
-  return rgb(theme === 'light' ? '#F4F0E6' : '#0B0E19');
+// The page background behind the stage, which fading cubes blend toward
+function backgroundSet(theme, background) {
+  return (BACKGROUNDS[background] ?? BACKGROUNDS.glow)[theme];
+}
+export function backgroundColor(theme, background) {
+  const b = backgroundSet(theme, background);
+  return rgb(mixHex(b.bg, b.bg2, 0.45));
+}
+// The background's page colors
+export function backgroundCss(theme, background) {
+  const b = backgroundSet(theme, background);
+  return { '--bg': b.bg, '--bg-2': b.bg2, '--glow-1': b.glow, '--grid-line': b.line ?? 'transparent' };
 }
 
 // The page's own copies of the box colors: Hunt's small pictures and the A
@@ -88,7 +147,10 @@ export function cssColors(theme, palette) {
 // Little gradient dots for the color menu, one per palette
 export function swatch(theme, palette) {
   const set = resolveSet(theme, palette, 'normal');
-  if (set.front.length === STOPS) return `conic-gradient(from 200deg, ${set.front.join(', ')}, ${set.front[0]})`;
+  if (bandMode(palette, 'normal')) {
+    const ring = set.front.filter((_, i) => i % 2 === 0);
+    return `conic-gradient(from 200deg, ${ring.join(', ')}, ${ring[0]})`;
+  }
   return `linear-gradient(135deg, ${set.top[set.top.length - 1]}, ${set.front[1]} 50%, ${set.side[0]})`;
 }
 
@@ -110,10 +172,13 @@ export const FACE_GLSL = /* glsl */ `
   }
 
   // How far up the shape a point is, 0 at the floor and 1 at the top. With
-  // bands, a whole layer takes the color of its place.
+  // bands, a whole layer takes one color: spread (1) stretches the colors
+  // over the layers; stacked (2) gives layer k the k-th color while there
+  // are enough to go round, and spreads them on taller shapes.
   float heightT(float y, float top, float bands) {
     if (bands > 0.5) {
       float layer = clamp(floor(y - 1e-3), 0.0, max(top - 1.0, 0.0));
+      if (bands > 1.5 && top < float(STOPS) + 0.5) return layer / float(STOPS - 1);
       return layer / max(top - 1.0, 1.0);
     }
     return clamp(y / top, 0.0, 1.0);

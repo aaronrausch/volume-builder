@@ -61,6 +61,13 @@
           <path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/>
         </svg>
       </button>
+      <button class="icon-btn" id="settings-btn" aria-haspopup="dialog" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/>
+          <circle cx="15" cy="7" r="2.2"/>
+          <circle cx="9" cy="17" r="2.2"/>
+        </svg>
+      </button>
     </div>
   </header>
 
@@ -105,7 +112,7 @@
               <button role="radio" data-value="all">Everything</button>
             </div>
           </div>
-          <div class="field">
+          <div class="field timer-field">
             <span class="field-label">Timer</span>
             <div class="row">
               <div class="seg" data-seg="timer" role="radiogroup" aria-label="Timer length">
@@ -265,6 +272,72 @@
       <div><dt><kbd>M</kbd></dt><dd>Mute</dd></div>
       <div><dt><kbd>?</kbd></dt><dd>This sheet</dd></div>
     </dl>
+  </div>
+</div>
+<div class="sheet" id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="sheet-card settings-card">
+    <div class="settings-head">
+      <h2 id="settings-title">Settings</h2>
+      <button class="icon-btn" data-close aria-label="Close" title="Close (Esc)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </div>
+    <div class="settings-body">
+      <div class="settings-col">
+        <section class="set-group">
+          <h3>Look</h3>
+          <div class="set-row">
+            <span class="set-label">Light or dark</span>
+            <div class="seg" data-seg="look" role="radiogroup" aria-label="Light or dark">
+              <button role="radio" data-value="dark">Dark</button>
+              <button role="radio" data-value="light">Light</button>
+            </div>
+          </div>
+          <div class="set-block">
+            <span class="set-label">Background</span>
+            <div class="choices" id="bg-choices" role="radiogroup" aria-label="Background"></div>
+          </div>
+          <div class="set-block">
+            <span class="set-label">Box colors</span>
+            <div class="choices" id="palette-choices" role="radiogroup" aria-label="Box colors"></div>
+          </div>
+        </section>
+        <section class="set-group">
+          <h3>In class</h3>
+          <div class="set-row">
+            <span class="set-label">Timer in Predict</span>
+            <div class="seg" data-seg="show-timer" role="radiogroup" aria-label="Timer in Predict">
+              <button role="radio" data-value="on">Show</button>
+              <button role="radio" data-value="off">Hide</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">Side labels on the box</span>
+            <div class="seg" data-seg="show-labels" role="radiogroup" aria-label="Side labels on the box">
+              <button role="radio" data-value="on">Show</button>
+              <button role="radio" data-value="off">Hide</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">Sounds</span>
+            <div class="seg" data-seg="sounds" role="radiogroup" aria-label="Sounds">
+              <button role="radio" data-value="on">On</button>
+              <button role="radio" data-value="off">Off</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <section class="set-group own">
+        <h3>Your own colors</h3>
+        <p class="set-hint">Pick a color for any layer. The rest blend in.</p>
+        <div class="own-stack" id="own-stack"></div>
+        <button class="btn" id="own-clear">Clear</button>
+      </section>
+    </div>
+    <div class="settings-foot">
+      <a class="btn" href="help.html" target="_blank" rel="noopener">Help and shortcuts</a>
+      <button class="btn" id="settings-reset">Reset settings</button>
+    </div>
   </div>
 </div>
 </body>

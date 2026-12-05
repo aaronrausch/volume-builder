@@ -32,6 +32,7 @@ const vertexShader = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vNormal;
   varying float vY;
+  varying float vMid;
   varying float vP;
   varying float vAccent;
 
@@ -47,6 +48,7 @@ const vertexShader = /* glsl */ `
     }
     vec3 p = uOffset + aCell + 0.5 + vec3(0.0, aCell.y * uSep, 0.0) + uDropDir * aDrop + position * (1.0 - uGap) * aP;
     vY = uOffset.y + aCell.y + position.y + 0.5; // height above the floor, in cubes
+    vMid = uOffset.y + aCell.y + 0.5;            // the middle of its layer
     vUv = uv;
     vNormal = normal;
     vP = aP;
@@ -69,12 +71,14 @@ const fragmentShader = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vNormal;
   varying float vY;
+  varying float vMid;
   varying float vP;
   varying float vAccent;
   ${FACE_GLSL}
 
   void main() {
-    vec3 own = faceColor(uColors, vNormal, heightT(vY, uTop, uBands));
+    // With bands, every face of a cube (its bottom too) takes its layer's color
+    vec3 own = faceColor(uColors, vNormal, heightT(uBands > 0.5 ? vMid : vY, uTop, uBands));
     vec3 face = mix(own, faceColor(uAccent, vNormal, heightT(vY, uTop, 0.0)), vAccent);
     vec3 edge = mix(uColors[${EDGE}], uAccent[${EDGE}], vAccent);
     float e = borderLine(min(vUv, 1.0 - vUv), fwidth(vUv), uEdgePx);

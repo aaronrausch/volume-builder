@@ -1,10 +1,14 @@
 // Starts the app, switches modes, handles shortcuts and saves settings.
 // Each mode lives in its own file in modes/ and keeps its own box.
 
-import { MODES, STORAGE_KEY, DEFAULTS, UNITS, DIFFICULTY, THEME_NAMES, PALETTES, PALETTE_NAMES } from './config.js';
+import {
+  MODES, STORAGE_KEY, DEFAULTS, UNITS, DIFFICULTY, THEME_NAMES, PALETTES, PALETTE_NAMES, PALETTE_ALIASES,
+  BACKGROUNDS, BACKGROUND_NAMES,
+} from './config.js';
 import { renderSides, renderSidesAB, initSegmented, isTyping, fitWidth, FIT_LINES, h } from './ui.js';
 import { createStage } from './scene.js';
-import { cssColors, swatch } from './shading.js';
+import { cssColors, swatch, backgroundCss, setOwnColors, ownLayers } from './shading.js';
+import { LAYER_COUNT, isHex } from './color.js';
 import { createBuildMode } from './modes/build.js';
 import { createPredictMode } from './modes/predict.js';
 import { createHuntMode } from './modes/hunt.js';
@@ -17,7 +21,13 @@ const params = new URLSearchParams(location.search);
 // `?worst` fills every number with the largest values, to check that the layout holds.
 const WORST = params.has('worst');
 
-const SAVED_DEFAULTS = { units: 'units', speed: 'normal', draw: 'auto', muted: false, mode: 'build', theme: 'dark', palette: 'ocean' };
+const noPicks = () => new Array(LAYER_COUNT).fill(null);
+const SAVED_DEFAULTS = {
+  units: 'units', speed: 'normal', draw: 'auto', muted: false, mode: 'build',
+  theme: 'dark', palette: 'ocean', background: 'glow', showTimer: true, showLabels: true, layerColors: noPicks(),
+};
+// What Reset settings puts back (the mode and your own colors stay)
+const LOOK_AND_CLASS = ['units', 'speed', 'draw', 'muted', 'theme', 'palette', 'background', 'showTimer', 'showLabels'];
 
 function loadSettings() {
   try {
@@ -25,10 +35,16 @@ function loadSettings() {
     if (!MODES.includes(settings.mode)) settings.mode = 'build';
     if (!UNITS[settings.units]) settings.units = 'units';
     if (!THEME_NAMES.includes(settings.theme)) settings.theme = 'dark';
+    settings.palette = PALETTE_ALIASES[settings.palette] ?? settings.palette;
     if (!PALETTES[settings.palette]) settings.palette = 'ocean';
+    if (!BACKGROUNDS[settings.background]) settings.background = 'glow';
+    const picks = Array.isArray(settings.layerColors) ? settings.layerColors : [];
+    settings.layerColors = Array.from({ length: LAYER_COUNT }, (_, i) => (isHex(picks[i]) ? picks[i] : null));
+    settings.showTimer = settings.showTimer !== false;
+    settings.showLabels = settings.showLabels !== false;
     return settings;
   } catch {
-    return { ...SAVED_DEFAULTS };
+    return { ...SAVED_DEFAULTS, layerColors: noPicks() };
   }
 }
 
@@ -43,14 +59,31 @@ function saveSettings() {
 const settings = loadSettings();
 // `?theme=light` (or dark) opens in that version, for checks
 if (THEME_NAMES.includes(params.get('theme'))) settings.theme = params.get('theme');
+// `?bg=grid` (or another background) and `?palette=custom` too
+if (BACKGROUNDS[params.get('bg')]) settings.background = params.get('bg');
+if (PALETTES[params.get('palette')]) settings.palette = params.get('palette');
+setOwnColors(settings.layerColors);
 
-// ---------- Light or dark, and the box colors ----------
+// ---------- Light or dark, background and box colors ----------
 
 const root = document.documentElement;
 function paintPage() {
   root.dataset.theme = settings.theme;
-  for (const [name, value] of Object.entries(cssColors(settings.theme, settings.palette))) root.style.setProperty(name, value);
+  root.dataset.bg = settings.background;
+  const vars = { ...cssColors(settings.theme, settings.palette), ...backgroundCss(settings.theme, settings.background) };
+  for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
   for (const item of paletteItems) item.querySelector('.pal-dot').style.background = swatch(settings.theme, item.dataset.value);
+  for (const item of bgItems) item.querySelector('.bg-tile').style.background = bgPreview(item.dataset.value);
+}
+
+// A small picture of a background, for its button
+function bgPreview(name) {
+  const css = backgroundCss(settings.theme, name);
+  const glow = `radial-gradient(ellipse 60% 60% at 50% 55%, ${css['--glow-1']}, transparent 80%)`;
+  const grid = BACKGROUNDS[name].grid
+    ? `linear-gradient(${css['--grid-line']} 1px, transparent 1px) 0 0 / 100% 8px, linear-gradient(90deg, ${css['--grid-line']} 1px, transparent 1px) 0 0 / 8px 100%, `
+    : '';
+  return `${glow}, ${grid}linear-gradient(180deg, ${css['--bg']}, ${css['--bg-2']})`;
 }
 
 // A new look crossfades the whole window, the 3D picture included
@@ -60,10 +93,12 @@ function smoothly(change) {
 }
 
 const themeBtn = document.getElementById('theme');
+let lookSeg = null; // Light or dark, in Settings
 function showTheme() {
   const next = settings.theme === 'dark' ? 'Light mode' : 'Dark mode';
   themeBtn.setAttribute('aria-label', next);
   themeBtn.title = `${next} (D)`;
+  if (lookSeg && lookSeg.value !== settings.theme) lookSeg.set(settings.theme);
 }
 function setTheme(next) {
   settings.theme = next;
@@ -76,25 +111,68 @@ function setTheme(next) {
 }
 themeBtn.addEventListener('click', () => setTheme(settings.theme === 'dark' ? 'light' : 'dark'));
 
-// The color menu: one gradient dot per palette. It stays open while the
-// teacher tries colors; Escape, a click outside or the button closes it.
+function setBackground(next) {
+  settings.background = next;
+  saveSettings();
+  for (const item of bgItems) item.setAttribute('aria-checked', String(item.dataset.value === next));
+  smoothly(() => {
+    paintPage();
+    stage.setBackground(next);
+  });
+}
+
+// A dot (or a tile) over its name: the color menu and Settings both use them
+function choice(value, name, mark, role = 'menuitemradio') {
+  return h('button', { class: 'pal-btn', role, 'data-value': value, 'aria-checked': 'false' },
+    h('span', { class: mark, 'aria-hidden': 'true' }), h('span', {}, name));
+}
+
+// The color menu: one gradient dot per palette, whole-box colors on the
+// first row and layer colors on the second. It stays open while the teacher
+// tries colors; Escape, a click outside or the button closes it. Your own
+// opens Settings, where those colors are picked.
 const paletteBtn = document.getElementById('palette-btn');
 const paletteMenu = document.getElementById('palette-menu');
-const paletteItems = PALETTE_NAMES.map((name) => {
-  const item = h('button', { class: 'pal-btn', role: 'menuitemradio', 'data-value': name, 'aria-checked': 'false' },
-    h('span', { class: 'pal-dot', 'aria-hidden': 'true' }), h('span', {}, PALETTES[name].name));
+const paletteName = (name) => (PALETTES[name].own ? 'Your own…' : PALETTES[name].name);
+const menuItems = PALETTE_NAMES.map((name) => {
+  const item = choice(name, paletteName(name), 'pal-dot');
+  item.addEventListener('click', () => {
+    setPalette(name);
+    if (PALETTES[name].own) {
+      toggleMenu(false);
+      openSettings();
+    }
+  });
+  return item;
+});
+paletteMenu.append(...menuItems);
+const settingsPalettes = PALETTE_NAMES.map((name) => {
+  const item = choice(name, PALETTES[name].name, 'pal-dot', 'radio');
   item.addEventListener('click', () => setPalette(name));
   return item;
 });
-paletteMenu.append(...paletteItems);
-function setPalette(next) {
+document.getElementById('palette-choices').append(...settingsPalettes);
+const paletteItems = [...menuItems, ...settingsPalettes];
+
+const bgItems = BACKGROUND_NAMES.map((name) => {
+  const item = choice(name, BACKGROUNDS[name].name, 'bg-tile', 'radio');
+  item.addEventListener('click', () => setBackground(name));
+  return item;
+});
+document.getElementById('bg-choices').append(...bgItems);
+
+function setPalette(next, { live = false } = {}) {
+  const same = next === settings.palette;
   settings.palette = next;
   saveSettings();
   for (const item of paletteItems) item.setAttribute('aria-checked', String(item.dataset.value === next));
-  smoothly(() => {
+  const change = () => {
     paintPage();
-    stage.setPalette(next);
-  });
+    stage.setPalette(next, same);
+  };
+  // While a color picker is open, the box follows it at once
+  if (live) change();
+  else smoothly(change);
 }
 let menuTimer = null;
 function toggleMenu(open = paletteMenu.hidden) {
@@ -103,7 +181,7 @@ function toggleMenu(open = paletteMenu.hidden) {
   if (open) {
     paletteMenu.hidden = false;
     requestAnimationFrame(() => paletteMenu.classList.add('is-open'));
-    (paletteItems.find((i) => i.dataset.value === settings.palette) ?? paletteItems[0]).focus({ preventScroll: true });
+    (menuItems.find((i) => i.dataset.value === settings.palette) ?? menuItems[0]).focus({ preventScroll: true });
   } else {
     paletteMenu.classList.remove('is-open');
     menuTimer = setTimeout(() => { paletteMenu.hidden = true; }, 160);
@@ -114,19 +192,63 @@ document.addEventListener('pointerdown', (event) => {
   if (!paletteMenu.hidden && !event.target.closest('.palette')) toggleMenu(false);
 });
 paletteMenu.addEventListener('keydown', (event) => {
-  const i = paletteItems.indexOf(document.activeElement);
-  const cols = 3;
+  const i = menuItems.indexOf(document.activeElement);
+  const cols = 6;
   const move = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[event.key];
   if (move && i >= 0) {
     event.preventDefault();
     event.stopPropagation();
-    paletteItems[(i + move + paletteItems.length) % paletteItems.length].focus();
+    menuItems[(i + move + menuItems.length) % menuItems.length].focus();
   } else if (event.key === 'Escape') {
     event.stopPropagation();
     toggleMenu(false);
     paletteBtn.focus();
   }
 });
+
+// ---------- Your own colors: one bar per layer ----------
+
+const ownStack = document.getElementById('own-stack');
+const ownRows = Array.from({ length: LAYER_COUNT }, (_, i) => {
+  const bar = h('input', { type: 'color', class: 'own-bar', 'aria-label': `Layer ${i + 1} color` });
+  const clear = h('button', { class: 'icon-btn own-x', 'aria-label': `Let layer ${i + 1} blend in`, title: 'Blend in' });
+  clear.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
+  const row = h('div', { class: 'own-row' }, h('span', { class: 'own-num' }, String(i + 1)), bar, clear);
+  bar.addEventListener('input', () => pickLayer(i, bar.value));
+  clear.addEventListener('click', () => pickLayer(i, null));
+  return { row, bar };
+});
+ownStack.append(...ownRows.map((r) => r.row));
+
+function showOwn() {
+  const layers = ownLayers();
+  ownRows.forEach(({ row, bar }, i) => {
+    bar.value = layers[i].toLowerCase();
+    row.classList.toggle('is-auto', !settings.layerColors[i]);
+  });
+}
+function pickLayer(i, color) {
+  settings.layerColors[i] = color;
+  setOwnColors(settings.layerColors);
+  showOwn();
+  setPalette('custom', { live: true });
+}
+document.getElementById('own-clear').addEventListener('click', () => {
+  settings.layerColors = noPicks();
+  setOwnColors(settings.layerColors);
+  showOwn();
+  if (settings.palette === 'custom') setPalette('custom', { live: true });
+  else saveSettings();
+});
+showOwn();
+
+// ---------- Timer and side labels (Settings) ----------
+
+function showClassSettings() {
+  root.dataset.timer = settings.showTimer ? 'on' : 'off';
+  root.dataset.labels = settings.showLabels ? 'on' : 'off';
+}
+showClassSettings();
 
 const nums = (text) => text.split(',').map(Number);
 // `?box=12,12,12` starts Build with that box, for checking sizes.
@@ -149,7 +271,7 @@ for (const container of document.querySelectorAll('[data-sides-ab]')) {
 }
 
 // Speed and Auto/Solid, at the bottom of the left column (each mode sets up its own)
-initSegmented(document.querySelector('[data-seg="speed"]'), settings.speed, (value) => {
+const speedSeg = initSegmented(document.querySelector('[data-seg="speed"]'), settings.speed, (value) => {
   settings.speed = value;
   saveSettings();
 });
@@ -186,17 +308,21 @@ units.addEventListener('change', () => {
 });
 
 const mute = document.getElementById('mute');
+let soundsSeg = null; // Sounds on or off, in Settings
 function showMute() {
   mute.setAttribute('aria-pressed', String(settings.muted));
   mute.setAttribute('aria-label', settings.muted ? 'Unmute' : 'Mute');
   mute.title = settings.muted ? 'Unmute (M)' : 'Mute (M)';
+  const value = settings.muted ? 'off' : 'on';
+  if (soundsSeg && soundsSeg.value !== value) soundsSeg.set(value);
 }
-mute.addEventListener('click', () => {
-  settings.muted = !settings.muted;
-  sound.setMuted(settings.muted);
+function setMuted(muted) {
+  settings.muted = muted;
+  sound.setMuted(muted);
   showMute();
   saveSettings();
-});
+}
+mute.addEventListener('click', () => setMuted(!settings.muted));
 showMute();
 sound.setMuted(settings.muted);
 sound.unlock();
@@ -215,6 +341,7 @@ const stage = createStage({
   solidTag: document.getElementById('solid-tag'),
   theme: settings.theme,
   palette: settings.palette,
+  background: settings.background,
 });
 stage.setUnits(UNITS[settings.units]);
 stage.setForceSolid(settings.draw === 'solid');
@@ -300,24 +427,82 @@ function setMode(mode) {
   modes[mode].enter();
 }
 
-// ---------- Shortcut sheet ----------
+// ---------- Shortcut sheet and Settings ----------
 
-const sheet = document.getElementById('sheet');
-let sheetTimer = null;
-let sheetOpen = false;
-function toggleSheet(open = !sheetOpen) {
-  clearTimeout(sheetTimer);
-  sheetOpen = open;
-  if (open) {
-    sheet.hidden = false;
-    requestAnimationFrame(() => sheet.classList.add('is-open'));
-  } else {
-    sheet.classList.remove('is-open');
-    sheetTimer = setTimeout(() => { sheet.hidden = true; }, 160);
+// Both are cards over a dimmed page. A click outside or Escape closes them.
+function makeSheet(el, { onOpen } = {}) {
+  let timer = null;
+  let open = false;
+  let returnTo = null;
+  function toggle(next = !open) {
+    if (next === open) return;
+    clearTimeout(timer);
+    open = next;
+    if (open) {
+      returnTo = document.activeElement;
+      el.hidden = false;
+      onOpen?.();
+      requestAnimationFrame(() => el.classList.add('is-open'));
+    } else {
+      el.classList.remove('is-open');
+      timer = setTimeout(() => { el.hidden = true; }, 160);
+      if (el.contains(document.activeElement)) (returnTo ?? document.body).focus?.({ preventScroll: true });
+    }
   }
+  el.addEventListener('click', (event) => {
+    if (!event.target.closest('.sheet-card') || event.target.closest('[data-close]')) toggle(false);
+  });
+  return { toggle, get open() { return open; } };
 }
-sheet.addEventListener('click', (event) => {
-  if (!event.target.closest('.sheet-card')) toggleSheet(false);
+
+const sheet = makeSheet(document.getElementById('sheet'));
+
+const settingsEl = document.getElementById('settings');
+const settingsSheet = makeSheet(settingsEl, {
+  onOpen() {
+    showOwn();
+    requestAnimationFrame(() => settingsEl.querySelector('[data-close]').focus({ preventScroll: true }));
+  },
+});
+const openSettings = () => settingsSheet.toggle(true);
+document.getElementById('settings-btn').addEventListener('click', openSettings);
+
+lookSeg = initSegmented(settingsEl.querySelector('[data-seg="look"]'), settings.theme, (value) => setTheme(value));
+soundsSeg = initSegmented(settingsEl.querySelector('[data-seg="sounds"]'), settings.muted ? 'off' : 'on', (value) => setMuted(value === 'off'));
+const timerSeg = initSegmented(settingsEl.querySelector('[data-seg="show-timer"]'), settings.showTimer ? 'on' : 'off', (value) => {
+  settings.showTimer = value === 'on';
+  if (!settings.showTimer) modes.predict.stopTimer();
+  saveSettings();
+  showClassSettings();
+});
+const labelsSeg = initSegmented(settingsEl.querySelector('[data-seg="show-labels"]'), settings.showLabels ? 'on' : 'off', (value) => {
+  settings.showLabels = value === 'on';
+  saveSettings();
+  showClassSettings();
+});
+for (const item of bgItems) item.setAttribute('aria-checked', String(item.dataset.value === settings.background));
+
+// Back to how the app first opens (your own colors stay, for next time)
+document.getElementById('settings-reset').addEventListener('click', () => {
+  for (const key of LOOK_AND_CLASS) settings[key] = SAVED_DEFAULTS[key];
+  speedSeg.set(settings.speed);
+  setDraw(settings.draw);
+  units.value = settings.units;
+  units.dispatchEvent(new Event('change'));
+  setMuted(settings.muted);
+  timerSeg.set('on');
+  labelsSeg.set('on');
+  showClassSettings();
+  for (const item of bgItems) item.setAttribute('aria-checked', String(item.dataset.value === settings.background));
+  smoothly(() => {
+    paintPage();
+    showTheme();
+    stage.setTheme(settings.theme);
+    stage.setBackground(settings.background);
+    stage.setPalette(settings.palette);
+  });
+  for (const item of paletteItems) item.setAttribute('aria-checked', String(item.dataset.value === settings.palette));
+  saveSettings();
 });
 
 // ---------- Keyboard ----------
@@ -326,9 +511,17 @@ document.addEventListener('keydown', (event) => {
   if (isTyping() || event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   // While the sheet is open, keys only close it (it fades out, but keys work at once)
-  if (sheetOpen) {
-    if (key === '?' || key === '/' || key === 'Escape') toggleSheet(false);
+  if (sheet.open) {
+    if (key === '?' || key === '/' || key === 'Escape') sheet.toggle(false);
     event.preventDefault();
+    return;
+  }
+  // In Settings, keys work its controls; Escape closes it
+  if (settingsSheet.open) {
+    if (key === 'Escape') {
+      settingsSheet.toggle(false);
+      event.preventDefault();
+    }
     return;
   }
   // In the color menu, Space and Enter pick the color under focus
@@ -347,7 +540,7 @@ document.addEventListener('keydown', (event) => {
     if (!event.repeat) modeKeys[' ']?.();
   } else if ('lxhrt'.includes(key) && key.length === 1) {
     // L layers or Split, X hidden cubes, H hide, R random box or new problem, T timer
-    if (!event.repeat) modeKeys[key]?.();
+    if (!event.repeat && !(key === 't' && !settings.showTimer)) modeKeys[key]?.();
   } else if (key === 'm') {
     mute.click();
   } else if (key === 'p') {
@@ -369,7 +562,7 @@ document.addEventListener('keydown', (event) => {
   } else if (key === 's') {
     setDraw(settings.draw === 'solid' ? 'auto' : 'solid');
   } else if (key === '?' || key === '/') {
-    toggleSheet(true);
+    sheet.toggle(true);
   } else {
     handled = false;
   }
@@ -378,7 +571,7 @@ document.addEventListener('keydown', (event) => {
 // A focused button would otherwise click itself when Space comes back up
 // (except in the color menu, where Space picks the color under focus)
 document.addEventListener('keyup', (event) => {
-  if (event.key === ' ' && !isTyping() && !event.target.closest?.('.popover')) event.preventDefault();
+  if (event.key === ' ' && !isTyping() && !event.target.closest?.('.popover, #settings')) event.preventDefault();
 });
 
 setMode(params.get('mode') || settings.mode);

@@ -96,13 +96,19 @@ export const INK = '#0A0D16';
 
 // Cube colors. Each face (top, front, side) runs from its bottom-layer color
 // to its top-layer color, so the box glows lighter toward the top. Top, front
-// and side always stay clearly different, so every face reads. A face has 2
-// colors (a smooth run) or 5 (shading.js spreads them up the layers).
+// and side always stay clearly different, so every face reads. A face lists
+// 2 or more colors, which shading.js spreads up the layers.
 //
 // A palette is the teacher's choice of box color. Its accent shows the newest
 // layer and the hidden cubes, and its partner colors Composite's Box B. The
 // light version of each set is worked out from the dark one (shading.js)
-// unless it is written here. bands: every layer gets one color.
+// unless it is written here.
+//
+// Layer palettes give every layer a color of its own. They list a few colors
+// (bottom layer first) that color.js spreads over 12 layers and turns into
+// three faces, or a full set of faces. bands: 'spread' stretches the colors
+// over however many layers the box has; 'stack' gives layer 1 the first
+// color, layer 2 the next, and so on (Your own colors).
 export const PALETTES = {
   ocean: {
     name: 'Ocean',
@@ -130,9 +136,14 @@ export const PALETTES = {
     dark: { top: ['#FF7EB8', '#FFD0E6'], front: ['#C92E78', '#F0559E'], side: ['#6E1446', '#A0215F'], edge: '#FFE6F2', glow: 'rgba(255, 80, 160, 0.42)' },
     accent: 'cyan', partner: 'gold',
   },
-  layers: {
-    name: 'Layers',
-    bands: true,
+  slate: {
+    name: 'Slate',
+    dark: { top: ['#9DB0C8', '#DCE5F0'], front: ['#4A5A74', '#73839E'], side: ['#222B3C', '#3A4760'], edge: '#EEF3FA', glow: 'rgba(150, 170, 210, 0.35)' },
+    accent: 'pink', partner: 'gold',
+  },
+  rainbow: {
+    name: 'Rainbow',
+    bands: 'spread',
     dark: {
       top: ['#FF8A80', '#FFD27A', '#8EF0A8', '#8FD8FF', '#C9B0FF'],
       front: ['#E8453C', '#F29B1E', '#2DBE60', '#2E8FE0', '#7B55E0'],
@@ -142,8 +153,54 @@ export const PALETTES = {
     },
     accent: 'pearl', partner: 'gold',
   },
+  sunrise: { name: 'Sunrise', bands: 'spread', layers: ['#5B3FD1', '#C2389B', '#F0643A', '#F5B12E'], accent: 'cyan', partner: 'sky' },
+  sea: { name: 'Sea', bands: 'spread', layers: ['#2A3FB8', '#1580C0', '#13A89E', '#5CCB8A'], accent: 'pink', partner: 'gold' },
+  candy: { name: 'Candy', bands: 'spread', layers: ['#E8478F', '#A86AF0', '#4C9CF2', '#3CC7A8'], accent: 'pearl', partner: 'gold' },
+  forest: { name: 'Forest', bands: 'spread', layers: ['#17633F', '#2F9246', '#8CB431', '#E2B13C'], accent: 'pink', partner: 'sky' },
+  // The teacher's own colors, one per layer (Settings). Built in shading.js.
+  custom: { name: 'Your own', bands: 'stack', own: true },
 };
 export const PALETTE_NAMES = Object.keys(PALETTES);
+// Old saved names
+export const PALETTE_ALIASES = { layers: 'rainbow' };
+
+// Backgrounds behind everything: a dark and a light version of each. bg is
+// the top of the page, bg2 the bottom (and the panels), glow the soft light
+// behind the box. grid draws graph paper.
+export const BACKGROUNDS = {
+  glow: {
+    name: 'Glow',
+    dark: { bg: '#07090F', bg2: '#0E1221', glow: 'rgba(78, 98, 255, 0.17)' },
+    light: { bg: '#F7F4EC', bg2: '#F2EEE4', glow: 'rgba(27, 42, 65, 0.04)' },
+  },
+  plain: {
+    name: 'Plain',
+    dark: { bg: '#0B0D13', bg2: '#0B0D13', glow: 'transparent' },
+    light: { bg: '#F8F7F3', bg2: '#F8F7F3', glow: 'transparent' },
+  },
+  ocean: {
+    name: 'Ocean',
+    dark: { bg: '#03101A', bg2: '#0A2536', glow: 'rgba(40, 170, 230, 0.16)' },
+    light: { bg: '#EFF6F8', bg2: '#DCEBF1', glow: 'rgba(30, 120, 170, 0.06)' },
+  },
+  dusk: {
+    name: 'Dusk',
+    dark: { bg: '#0E0816', bg2: '#25112C', glow: 'rgba(255, 110, 170, 0.13)' },
+    light: { bg: '#FAF1F2', bg2: '#F0DFE7', glow: 'rgba(190, 60, 120, 0.05)' },
+  },
+  forest: {
+    name: 'Forest',
+    dark: { bg: '#050F0B', bg2: '#0D2419', glow: 'rgba(70, 210, 140, 0.13)' },
+    light: { bg: '#F2F6EE', bg2: '#E1EBDA', glow: 'rgba(40, 120, 60, 0.05)' },
+  },
+  grid: {
+    name: 'Graph paper',
+    grid: true,
+    dark: { bg: '#0A0E18', bg2: '#0D1220', glow: 'rgba(78, 98, 255, 0.08)', line: 'rgba(160, 190, 255, 0.07)' },
+    light: { bg: '#F8F8F3', bg2: '#F3F3EC', glow: 'transparent', line: 'rgba(40, 100, 170, 0.11)' },
+  },
+};
+export const BACKGROUND_NAMES = Object.keys(BACKGROUNDS);
 
 // Accents and partners
 export const ROLE_COLORS = {

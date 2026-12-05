@@ -18,7 +18,7 @@ import { sideLabel, formatNumber, buildTimeline, growTimeline, levelView, upOnSc
 import { tween, onFrame, reducedMotion, lerp, ease, playback } from './anim.js';
 import { CubeBox } from './cubes.js';
 import { SolidBox } from './solid.js';
-import { colorSet, backgroundColor, resolveSet, banded, floorColor } from './shading.js';
+import { colorSet, backgroundColor, resolveSet, bandMode, floorColor } from './shading.js';
 import { createTurnControls } from './turn.js';
 
 const DEG = Math.PI / 180;
@@ -57,7 +57,7 @@ const linear = (t) => t;
 // How tall a box of height h stands with sep cubes between its layers
 const standing = (h, sep) => h + Math.max(0, h - 1) * sep;
 
-export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', palette = 'ocean' }) {
+export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', palette = 'ocean', background = 'glow' }) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -69,7 +69,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     const nothing = () => {};
     return {
       ok: false, setShapes: nothing, setForceSolid: nothing, setView: nothing, turn: nothing, tilt: nothing, level: nothing,
-      setUnits: nothing, setLabels: nothing, setTheme: nothing, setPalette: nothing, screenBox: () => null,
+      setUnits: nothing, setLabels: nothing, setTheme: nothing, setPalette: nothing, setBackground: nothing, screenBox: () => null,
       build: () => null, grow: () => null, cancelBuild: nothing, pause: nothing, onPlay: nothing, onOrient: nothing,
       style: 'cubes', building: false, paused: false,
     };
@@ -89,7 +89,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   const sceneCubes = new THREE.Scene();
   const sceneSolid = new THREE.Scene();
   const sceneInner = new THREE.Scene(); // the hidden block inside a ghosted solid
-  let bg = backgroundColor(theme);
+  let bg = backgroundColor(theme, background);
   let accent = colorSet(theme, palette, 'accent');
   let floor = floorColor(theme, palette);
 
@@ -379,7 +379,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     if (item.colors === name && !force) return;
     item.colors = name;
     const set = colorSet(theme, palette, name);
-    const bands = banded(palette, name) ? 1 : 0;
+    const bands = bandMode(palette, name);
     for (const box of [item.cubes, item.solid]) {
       box.uniforms.uColors.value = set;
       box.uniforms.uAccent.value = accent;
@@ -395,7 +395,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
 
   // A new light or dark version, or a new box color: every box repaints at once
   function recolor() {
-    bg = backgroundColor(theme);
+    bg = backgroundColor(theme, background);
     accent = colorSet(theme, palette, 'accent');
     floor = floorColor(theme, palette);
     for (const item of items.values()) {
@@ -410,9 +410,15 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     theme = next;
     recolor();
   }
-  function setPalette(next) {
-    if (next === palette) return;
+  // force: the same palette with new colors (Your own colors)
+  function setPalette(next, force = false) {
+    if (next === palette && !force) return;
     palette = next;
+    recolor();
+  }
+  function setBackground(next) {
+    if (next === background) return;
+    background = next;
     recolor();
   }
 
@@ -1224,6 +1230,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     setUnits,
     setTheme,
     setPalette,
+    setBackground,
     pause,
     // fn({ running, paused }) whenever a build starts or ends, or pauses
     onPlay(fn) { onPlay = fn; lastPlay = ''; tellPlay(); },

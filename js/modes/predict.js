@@ -125,6 +125,7 @@ export function createPredictMode({ stage, controls, out, timerEl, getSpeed, get
       newBox();
     },
     keys: { ' ': reveal, r: newBox, h: toggleHide, t: () => timer.toggle() },
+    stopTimer: () => timer.stop(),
     setUnits: lines.setUnits,
   };
 }
