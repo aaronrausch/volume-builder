@@ -25,6 +25,7 @@ const noPicks = () => new Array(LAYER_COUNT).fill(null);
 const SAVED_DEFAULTS = {
   units: 'units', speed: 'normal', draw: 'auto', muted: false, mode: 'build', composite: false,
   theme: 'dark', palette: 'ocean', background: 'glow', showTimer: true, showLabels: true, layerColors: noPicks(),
+  layerAxis: 2, // Separate layers: which side counts the layers (2 height, the base)
 };
 // What Reset settings puts back (the mode and your own colors stay)
 const LOOK_AND_CLASS = ['units', 'speed', 'draw', 'muted', 'theme', 'palette', 'background', 'showTimer', 'showLabels'];
@@ -393,7 +394,12 @@ const panes = (key) => ({
   out: document.querySelector(`[data-out="${key}"]`),
 });
 const modes = {
-  build: createBuildMode({ ...shared, ...panes('build') }),
+  build: createBuildMode({
+    ...shared,
+    ...panes('build'),
+    layerAxis: settings.layerAxis,
+    onLayerAxis: (axis) => { settings.layerAxis = axis; saveSettings(); },
+  }),
   predict: createPredictMode({ ...shared, ...panes('predict'), timer }),
   hunt: createHuntMode({ ...shared, ...panes('hunt'), worst: WORST }),
   missing: createMissingMode({ ...shared, ...panes('missing') }),

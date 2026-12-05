@@ -25,7 +25,10 @@ const vertexShader = /* glsl */ `
   uniform vec3 uOffset;
   uniform float uGap;
   uniform float uTop;
-  uniform float uSep;       // extra space under each layer (Separate layers)
+  uniform float uSep;       // extra space between layers (Separate layers)
+  uniform vec3 uLayerDir;   // which way the layers stack: up (the base), x (the side) or z (the front)
+  uniform vec3 uBandDir;    // which way layer colors run, and which way they ran before (uBandMix)
+  uniform vec3 uBandDirOld;
   uniform vec3 uDropDir;    // which way a dropping cube sits from its place (up for a build)
   uniform float uGhost;     // 0 to 1: how far the Hidden cubes view has turned on
   uniform float uPass;      // 0 every cube; 1 the solid part; 2 the ghost part
@@ -33,6 +36,7 @@ const vertexShader = /* glsl */ `
   varying vec3 vNormal;
   varying float vY;
   varying float vMid;
+  varying float vMidOld;
   varying float vP;
   varying float vAccent;
 
@@ -46,9 +50,11 @@ const vertexShader = /* glsl */ `
       gl_Position = vec4(0.0, 0.0, 2.0, 1.0); // outside the view: nothing drawn
       return;
     }
-    vec3 p = uOffset + aCell + 0.5 + vec3(0.0, aCell.y * uSep, 0.0) + uDropDir * aDrop + position * (1.0 - uGap) * aP;
-    vY = uOffset.y + aCell.y + position.y + 0.5; // height above the floor, in cubes
-    vMid = uOffset.y + aCell.y + 0.5;            // the middle of its layer
+    vec3 cell = uOffset + aCell + 0.5;
+    vec3 p = cell + uLayerDir * dot(aCell, uLayerDir) * uSep + uDropDir * aDrop + position * (1.0 - uGap) * aP;
+    vY = cell.y + position.y; // height above the floor, in cubes
+    vMid = dot(cell, uBandDir);       // the middle of its layer, counted the way the layers run
+    vMidOld = dot(cell, uBandDirOld);
     vUv = uv;
     vNormal = normal;
     vP = aP;
@@ -63,6 +69,8 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uBg;
   uniform float uTop;
   uniform float uBands;
+  uniform vec2 uBandTop;    // how many layers, the new way and the old way
+  uniform float uBandMix;   // 0 to 1: from the old way to the new
   uniform float uEdgePx;
   uniform float uEdgeAlpha;
   uniform float uAlpha;
@@ -72,13 +80,18 @@ const fragmentShader = /* glsl */ `
   varying vec3 vNormal;
   varying float vY;
   varying float vMid;
+  varying float vMidOld;
   varying float vP;
   varying float vAccent;
   ${FACE_GLSL}
 
   void main() {
     // With bands, every face of a cube (its bottom too) takes its layer's color
-    vec3 own = faceColor(uColors, vNormal, heightT(uBands > 0.5 ? vMid : vY, uTop, uBands));
+    vec3 own = faceColor(uColors, vNormal, heightT(vY, uTop, uBands));
+    if (uBands > 0.5) {
+      own = faceColor(uColors, vNormal, heightT(vMid, uBandTop.x, uBands));
+      if (uBandMix < 0.999) own = mix(faceColor(uColors, vNormal, heightT(vMidOld, uBandTop.y, uBands)), own, uBandMix);
+    }
     vec3 face = mix(own, faceColor(uAccent, vNormal, heightT(vY, uTop, 0.0)), vAccent);
     vec3 edge = mix(uColors[${EDGE}], uAccent[${EDGE}], vAccent);
     float e = borderLine(min(vUv, 1.0 - vUv), fwidth(vUv), uEdgePx);
@@ -194,6 +207,11 @@ export class CubeBox {
         uTop: { value: 1 },
         uBands: { value: 0 },
         uSep: { value: 0 },
+        uLayerDir: { value: new THREE.Vector3(0, 1, 0) },
+        uBandDir: { value: new THREE.Vector3(0, 1, 0) },
+        uBandDirOld: { value: new THREE.Vector3(0, 1, 0) },
+        uBandTop: { value: new THREE.Vector2(1, 1) },
+        uBandMix: { value: 1 },
         uDropDir: { value: new THREE.Vector3(0, 1, 0) },
         uGhost: { value: 0 },
         uPass: { value: 0 },
@@ -282,11 +300,6 @@ export class CubeBox {
       this.drop.set(s, 0);
       this.accent.set(s, 0);
     }
-  }
-
-  // Drops cells ([[i, j], ...]) of layer k into place, in the accent color.
-  dropCells(cells, k, duration, height) {
-    this.dropSlots(cells.map(([i, j]) => slot(i, j, k)), duration, height);
   }
 
   // Slots ([s, ...]) slide into place from `height` cubes away along

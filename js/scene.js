@@ -9,6 +9,9 @@
 //   labels  [l, w, h], each a number, '?' or null (no line); or null for no labels
 //   tag     'A' | 'B' for Composite
 //   sep     space between layers, in cubes (Separate layers); 0 when joined
+//   layerAxis  which side counts the layers: 2 height (layers like the base,
+//           the default), 0 length (like the side) or 1 width (like the front).
+//           Separate layers, layer colors and the build all follow it.
 //   ghost   true to show the hidden cubes inside a see-through box (Hidden cubes)
 // An arrow is { at: [x, y, z], dir: [x, y, z] }: the Missing side "?" arrow.
 
@@ -56,6 +59,12 @@ const smooth = (t) => t * t * (3 - 2 * t);
 const linear = (t) => t;
 // How tall a box of height h stands with sep cubes between its layers
 const standing = (h, sep) => h + Math.max(0, h - 1) * sep;
+// A box's size [l, w, h] with sep cubes between its layers along axis
+// (0 length, 1 width, 2 height)
+const spread = (size, sep, axis = 2) => size.map((v, k) => (k === axis ? standing(v, sep) : v));
+// Size axes (length, width, height) are world axes x, z and y
+const WORLD = [0, 2, 1];
+const setDir = (v, axis) => v.set(WORLD[axis] === 0 ? 1 : 0, WORLD[axis] === 1 ? 1 : 0, WORLD[axis] === 2 ? 1 : 0);
 
 export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', palette = 'ocean', background = 'glow' }) {
   let renderer;
@@ -243,9 +252,10 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     if (!live.length) return null;
     const min = new THREE.Vector3(Infinity, Infinity, Infinity);
     const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
-    for (const { goal: g, sepGoal } of live) {
+    for (const { goal: g, sepGoal, sepAxisGoal } of live) {
+      const size = spread(g.size, sepGoal, sepAxisGoal);
       min.min(new THREE.Vector3(g.at[0], g.at[1], g.at[2]));
-      max.max(new THREE.Vector3(g.at[0] + g.size[0], g.at[1] + standing(g.size[2], sepGoal), g.at[2] + g.size[1]));
+      max.max(new THREE.Vector3(g.at[0] + size[0], g.at[1] + size[2], g.at[2] + size[1]));
     }
     return { min, max };
   }
@@ -365,6 +375,8 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       colors: null, labels: null, tagName: null,
       holes: [], holesKey: '', cut: false,          // cut-out notches in this box; or this box is a cut-out
       sep: 0, sepGoal: 0, sepTween: null,          // Separate layers
+      sepAxis: 2, sepAxisGoal: 2,                  // ...along this side (layerAxis)
+      band: { axis: 2, old: 2, mix: 1, tween: null }, // layer colors run this way (fading from old)
       ghost: 0, ghostGoal: 0, ghostTween: null,    // Hidden cubes
       build: null, clip: null, solidAccent: 0,     // a running build
       goal: { at: [0, 0, 0], size: [0, 0, 0] },
@@ -475,12 +487,35 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   }
 
   // Eases item[key] to `to` (Separate layers, Hidden cubes).
-  function easeValue(item, key, to, animate) {
+  function easeValue(item, key, to, animate, onDone) {
     item[`${key}Tween`]?.cancel();
     const from = item[key];
     item[`${key}Tween`] = tween(animate ? DURATION.layers : 0, (t) => {
       item[key] = lerp(from, to, t);
       dirty = true;
+    }, { onDone });
+  }
+
+  // Layers along another side: separated layers close up, then open the new
+  // way, and layer colors fade from the old way to the new.
+  function setLayerAxis(item, axis, sep, animate) {
+    item.sepAxisGoal = axis;
+    const band = item.band;
+    if (band.axis !== axis) {
+      band.tween?.cancel();
+      band.old = band.axis;
+      band.axis = axis;
+      band.mix = 0;
+      band.tween = tween(animate ? DURATION.layers : 0, (t) => { band.mix = t; dirty = true; });
+    }
+    if (item.sepAxis === axis || item.sep < 1e-4 || !animate) {
+      item.sepAxis = axis;
+      easeValue(item, 'sep', sep, animate);
+      return;
+    }
+    easeValue(item, 'sep', 0, true, () => {
+      item.sepAxis = axis;
+      easeValue(item, 'sep', item.sepGoal, true);
     });
   }
 
@@ -560,11 +595,13 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       }
       if (isNew) setFade(item, 1, animate);
 
-      const sep = shape.size[2] <= LAYERS_MAX ? (shape.sep ?? 0) : 0;
-      if (sep !== item.sepGoal) {
-        fitMs = Math.max(fitMs, DURATION.layers);
+      const axis = shape.layerAxis ?? 2;
+      const sep = shape.size[axis] <= LAYERS_MAX ? (shape.sep ?? 0) : 0;
+      if (sep !== item.sepGoal || axis !== item.sepAxisGoal) {
+        const turning = axis !== item.sepAxisGoal && item.sep > 1e-4;
+        fitMs = Math.max(fitMs, DURATION.layers * (turning ? 2 : 1));
         item.sepGoal = sep;
-        easeValue(item, 'sep', sep, animate);
+        setLayerAxis(item, axis, sep, animate);
       }
       const ghost = shape.ghost ? 1 : 0;
       if (ghost !== item.ghostGoal) {
@@ -607,15 +644,29 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   //   { type: 'done' }, or { type: 'cancel' } if it ends early
   // wait (seconds at Normal speed) keeps the box empty that much longer after
   // it clears, so Composite's Box B can build after Box A.
+  // axis is the side that counts the layers (see layerAxis): 2, the default,
+  // builds the base and stacks layers up; 0 or 1 builds the left or back
+  // face first, row by row from the floor, then adds layers across.
   // Returns { cancel() }; a new size, style or build also ends it.
-  function build({ id = 'main', speed = 1, wait = 0, onEvent = () => {} } = {}) {
+  function build({ id = 'main', speed = 1, wait = 0, axis = 2, onEvent = () => {} } = {}) {
     const item = items.get(id);
     if (!item || item.removing) return null;
     cancelBuild(item);
     playback.resume(); // a new build always plays
     const [l, w, h] = item.goal.size;
     const kind = style;
-    const plan = buildTimeline([l, w, h], kind);
+    // The first layer's two sides (along a row, then the next row), and the count of layers
+    const [a, b] = { 2: [0, 1], 0: [1, 2], 1: [0, 2] }[axis];
+    const size = [l, w, h];
+    const plan = buildTimeline([size[a], size[b], size[axis]], kind);
+    // Cell p, q of layer m, as a cube slot
+    const slotOf = (p, q, m) => {
+      const c = [];
+      c[a] = p;
+      c[b] = q;
+      c[axis] = m;
+      return cubeSlot(c[0], c[1], c[2]);
+    };
     const ms = (seconds) => seconds * 1000 * speed;
     const actions = [];
     const start = plan.lead + wait; // when the new box starts to appear
@@ -625,16 +676,17 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
 
     if (kind === 'cubes') {
       item.cubes.clear(ms(plan.lead));
-      const baseCells = plan.base.flatMap((b) => b.cells);
-      for (const b of plan.base) {
-        at(start + b.start, () => item.cubes.dropCells(b.cells, 0, ms(plan.drop), BUILD.dropHeight));
-        at(start + b.start + plan.drop, () => onEvent({ type: 'land', count: b.cells.length }));
+      const baseCells = plan.base.flatMap((row) => row.cells);
+      const layerSlots = (m) => baseCells.map(([p, q]) => slotOf(p, q, m));
+      for (const row of plan.base) {
+        at(start + row.start, () => item.cubes.dropSlots(row.cells.map(([p, q]) => slotOf(p, q, 0)), ms(plan.drop), BUILD.dropHeight));
+        at(start + row.start + plan.drop, () => onEvent({ type: 'land', count: row.cells.length }));
       }
       at(start + plan.baseEnd, () => onEvent({ type: 'base' }));
       for (const layer of plan.layers) {
-        at(start + layer.start, () => item.cubes.dropCells(baseCells, layer.k - 1, ms(plan.drop), BUILD.dropHeight));
+        at(start + layer.start, () => item.cubes.dropSlots(layerSlots(layer.k - 1), ms(plan.drop), BUILD.dropHeight));
         at(start + layer.land, () => {
-          item.cubes.accentLayer(layer.k - 2, 0, DURATION.small3d); // the layer below goes back to normal
+          item.cubes.accentSlots(layerSlots(layer.k - 2), 0, DURATION.small3d); // the layer before goes back to normal
           onEvent({ type: 'layer', k: layer.k });
         });
       }
@@ -660,19 +712,31 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       if (kind === 'solid') {
         const { lead, base, rise } = plan;
         const s = now - start; // seconds since the new box started
+        const n = size[axis]; // how many layers
+        const full = [l, h, w]; // world x, y, z
+        const d = WORLD[axis];
         if (now < lead) {
           item.clip = { lo: [0, 0, 0], hi: [l, h * (1 - ease(now / lead)), w] }; // the old solid sinks away
         } else if (s < 0) {
           item.clip = { lo: [0, 0, 0], hi: [l, 0, w] }; // waiting its turn: nothing shows
         } else if (s < base) {
-          const u = smooth(s / base); // the base slab sweeps from front to back
-          item.clip = { lo: [0, 0, w * (1 - u)], hi: [l, Math.min(1, h), w] };
+          const u = smooth(s / base);
+          if (axis === 2) {
+            item.clip = { lo: [0, 0, w * (1 - u)], hi: [l, Math.min(1, h), w] }; // the base slab sweeps from front to back
+          } else {
+            const hi = [...full];
+            hi[d] = Math.min(1, n);
+            hi[1] = h * u; // the first layer rises from the floor
+            item.clip = { lo: [0, 0, 0], hi };
+          }
         } else if (s < base + rise) {
-          const top = 1 + (h - 1) * smooth((s - base) / rise);
-          item.clip = { lo: [0, 0, 0], hi: [l, top, w] };
-          while (nextLayer <= h && top >= nextLayer - 1e-6) onEvent({ type: 'layer', k: nextLayer++ });
+          const top = 1 + (n - 1) * smooth((s - base) / rise);
+          const hi = [...full];
+          hi[d] = top;
+          item.clip = { lo: [0, 0, 0], hi };
+          while (nextLayer <= n && top >= nextLayer - 1e-6) onEvent({ type: 'layer', k: nextLayer++ });
         } else {
-          while (nextLayer <= h) onEvent({ type: 'layer', k: nextLayer++ });
+          while (nextLayer <= n) onEvent({ type: 'layer', k: nextLayer++ });
           item.clip = null;
           item.solidAccent = 1 - clamp01((s - base - rise) / BUILD.end);
         }
@@ -878,7 +942,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     const item = items.get(id);
     if (!item) return null;
     const { at } = item.shown;
-    const size = [item.shown.size[0], item.shown.size[1], standing(item.shown.size[2], item.sep)];
+    const size = spread(item.shown.size, item.sep, item.sepAxis);
     const pts = corners(at, size);
     const xs = pts.map((p) => p[0]);
     const ys = pts.map((p) => p[1]);
@@ -894,22 +958,35 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       const { at, size } = item.shown;
       const [l, w, h] = size.map((v) => Math.max(v, 1e-3));
       const layered = item.sep > 1e-4 || item.sepGoal > 0;
+      const n = [l, w, h][item.sepAxis]; // how many layers
+      const dir = WORLD[item.sepAxis];
+      // Layer colors: up the whole stage for the base (Composite's boxes share
+      // them), or across this box for the side or the front
+      const bandTop = (axis) => (axis === 2 ? top : [l, w, h][axis]);
+      for (const box of [item.cubes, item.solid, item.inner, ...item.walls]) {
+        const bu = box.uniforms;
+        setDir(bu.uBandDir.value, item.band.axis);
+        setDir(bu.uBandDirOld.value, item.band.old);
+        bu.uBandTop.value.set(bandTop(item.band.axis), bandTop(item.band.old));
+        bu.uBandMix.value = item.band.mix;
+      }
       const cu = item.cubes.uniforms;
       cu.uOffset.value.set(at[0], at[1], at[2]);
       cu.uTop.value = top;
       cu.uSep.value = item.sep;
+      setDir(cu.uLayerDir.value, item.sepAxis);
       cu.uGhost.value = item.ghost;
       const clip = item.clip ?? { lo: [0, 0, 0], hi: [l, h, w] };
       item.solid.uniforms.uOffset.value.set(at[0], at[1], at[2]);
       item.solid.uniforms.uTop.value = top;
       item.solid.uniforms.uAccentMix.value = item.solidAccent;
       item.solid.uniforms.uGhost.value = item.ghost;
-      item.solid.setShape(clip.lo, clip.hi, layered ? Math.ceil(h) : 0, item.sep);
+      item.solid.setShape(clip.lo, clip.hi, layered ? Math.ceil(n) : 0, item.sep, dir);
       // The hidden block: everything but the top layer, front row and right column
       item.inner.uniforms.uOffset.value.set(at[0], at[1], at[2]);
       item.inner.uniforms.uTop.value = top;
       if (item.cut) item.inner.setShape([0, 0, 0], [0, 0, 0], 0, 0);
-      else item.inner.setShape([0, 0, 0], [l - 1, h - 1, w - 1], layered ? Math.ceil(h - 1) : 0, item.sep);
+      else item.inner.setShape([0, 0, 0], [l - 1, h - 1, w - 1], layered ? Math.ceil(n - 1) : 0, item.sep, dir);
       // Cut-out notches: the box skips them and their walls show inside it
       item.solid.setHoles(item.holes);
       item.walls.forEach((wall, i) => {
@@ -1058,7 +1135,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
 
     for (const item of items.values()) {
       const { at } = item.shown;
-      const size = [item.shown.size[0], item.shown.size[1], standing(item.shown.size[2], item.sep)];
+      const size = spread(item.shown.size, item.sep, item.sepAxis);
       const pts = corners(at, size);
       const xs = pts.map((p) => p[0]);
       const ys = pts.map((p) => p[1]);

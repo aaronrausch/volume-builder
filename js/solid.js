@@ -24,24 +24,29 @@ const vertexShader = /* glsl */ `
   uniform vec3 uLo;         // the part of the box to draw, in units from its corner
   uniform vec3 uHi;
   uniform float uLayered;   // 1: one slab per layer
-  uniform float uSep;       // extra space under each layer
+  uniform float uSep;       // extra space between layers
+  uniform vec3 uLayerDir;   // which way the layers stack: up (the base), x (the side) or z (the front)
+  uniform vec3 uBandDir;    // which way layer colors run, now and before
+  uniform vec3 uBandDirOld;
   uniform float uTop;
   varying vec3 vCoord;      // position inside the box, in units from its corner
   varying vec3 vLo;
   varying vec3 vHi;
   varying vec3 vNormal;
   varying float vY;
+  varying float vBand;
+  varying float vBandOld;
 
   void main() {
     vec3 lo = uLo;
     vec3 hi = uHi;
     float lift = 0.0;
     if (uLayered > 0.5) {
-      lo.y = max(lo.y, aLayer);
-      hi.y = min(hi.y, aLayer + 1.0);
+      lo = mix(lo, max(lo, vec3(aLayer)), uLayerDir);
+      hi = mix(hi, min(hi, vec3(aLayer + 1.0)), uLayerDir);
       lift = aLayer * uSep;
     } else if (aLayer > 0.5) {
-      hi.y = lo.y;
+      hi = mix(hi, lo, uLayerDir);
     }
     vec3 span = hi - lo;
     if (min(span.x, min(span.y, span.z)) < 1e-4) {
@@ -54,7 +59,9 @@ const vertexShader = /* glsl */ `
     vHi = hi;
     vNormal = normal;
     vY = uOffset.y + local.y; // height above the floor, in units
-    gl_Position = projectionMatrix * viewMatrix * vec4(uOffset + local + vec3(0.0, lift, 0.0), 1.0);
+    vBand = dot(uOffset + local, uBandDir);
+    vBandOld = dot(uOffset + local, uBandDirOld);
+    gl_Position = projectionMatrix * viewMatrix * vec4(uOffset + local + uLayerDir * lift, 1.0);
   }
 `;
 
@@ -63,6 +70,8 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uAccent[${3 * STOPS + 1}];
   uniform float uTop;
   uniform float uBands;
+  uniform vec2 uBandTop;    // how many layers, the new way and the old way
+  uniform float uBandMix;   // 0 to 1: from the old way to the new
   uniform float uAccentMix;
   uniform float uEdgePx;
   uniform float uEdgeAlpha;
@@ -83,6 +92,8 @@ const fragmentShader = /* glsl */ `
   varying vec3 vHi;
   varying vec3 vNormal;
   varying float vY;
+  varying float vBand;
+  varying float vBandOld;
   ${FACE_GLSL}
 
   // How strongly grid lines along one axis cover this pixel. fw is how much
@@ -123,6 +134,10 @@ const fragmentShader = /* glsl */ `
     vec2 across = sqrt(gx * gx + gy * gy); // true spacing on slanted faces
 
     vec3 own = faceColor(uColors, vNormal, heightT(vY, uTop, uBands));
+    if (uBands > 0.5) {
+      own = faceColor(uColors, vNormal, heightT(vBand, uBandTop.x, uBands));
+      if (uBandMix < 0.999) own = mix(faceColor(uColors, vNormal, heightT(vBandOld, uBandTop.y, uBands)), own, uBandMix);
+    }
     vec3 col = mix(own, faceColor(uAccent, vNormal, heightT(vY, uTop, 0.0)), uAccentMix);
     vec3 edge = mix(uColors[${EDGE}], uAccent[${EDGE}], uAccentMix);
     vec3 sideLo = mix(uColors[${SIDE_LO}], uAccent[${SIDE_LO}], uAccentMix);
@@ -159,6 +174,11 @@ export class SolidBox {
         uHi: { value: new THREE.Vector3(1, 1, 1) },
         uLayered: { value: 0 },
         uSep: { value: 0 },
+        uLayerDir: { value: new THREE.Vector3(0, 1, 0) },
+        uBandDir: { value: new THREE.Vector3(0, 1, 0) },
+        uBandDirOld: { value: new THREE.Vector3(0, 1, 0) },
+        uBandTop: { value: new THREE.Vector2(1, 1) },
+        uBandMix: { value: 1 },
         uTop: { value: 1 },
         uBands: { value: 0 },
         uColors: { value: colors },
@@ -199,14 +219,16 @@ export class SolidBox {
   }
 
   // Draws the part of the box from lo to hi ([x, y, z] in units), as one piece
-  // or as slabs one layer tall with sep units between them.
-  setShape(lo, hi, layers, sep) {
+  // or as slabs one layer thick with sep units between them, stacked along
+  // world axis dir (0 x, 1 y up, 2 z).
+  setShape(lo, hi, layers, sep, dir = 1) {
     const u = this.material.uniforms;
     u.uLo.value.set(lo[0], lo[1], lo[2]);
     u.uHi.value.set(hi[0], hi[1], hi[2]);
     const layered = layers > 0;
     u.uLayered.value = layered ? 1 : 0;
     u.uSep.value = sep;
+    u.uLayerDir.value.set(dir === 0 ? 1 : 0, dir === 1 ? 1 : 0, dir === 2 ? 1 : 0);
     this.geometry.instanceCount = layered ? Math.min(LAYERS_MAX, layers) : 1;
   }
 

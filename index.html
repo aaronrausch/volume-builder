@@ -89,7 +89,11 @@
         <div class="group">
           <button class="btn primary" data-action="build">Build</button>
           <div class="row">
-            <button class="btn" data-toggle="layers" aria-pressed="false">Separate layers</button>
+            <div class="split" data-layer-split>
+              <button class="btn" data-toggle="layers" aria-pressed="false">Separate layers</button>
+              <button class="btn more" data-action="layer-menu" aria-label="Which way the layers go" title="Which way the layers go" aria-haspopup="menu" aria-expanded="false"></button>
+              <div class="popover layer-menu" role="menu" aria-label="Layers" hidden></div>
+            </div>
             <button class="btn" data-toggle="hidden" aria-pressed="false">Hidden cubes</button>
           </div>
         </div>

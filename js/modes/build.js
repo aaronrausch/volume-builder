@@ -9,12 +9,15 @@
 import { LAYERS_MAX, LAYER_GAP, SPEEDS } from '../config.js';
 import { volume, hiddenCount, randomBuildBox, sameBox } from '../math.js';
 import { reducedMotion } from '../anim.js';
-import { readSides, createVolumeLines, card, h } from '../ui.js';
+import { readSides, createVolumeLines, card, h, layerIcon, LAYER_NAMES } from '../ui.js';
 import * as sound from '../sound.js';
 
-export function createBuildMode({ stage, controls, out, getSpeed, getUnits }) {
+export function createBuildMode({ stage, controls, out, getSpeed, getUnits, layerAxis = 2, onLayerAxis = () => {} }) {
   const sidesBox = controls.querySelector('[data-sides="build"]');
+  const layerSplit = controls.querySelector('[data-layer-split]');
   const layersBtn = controls.querySelector('[data-toggle="layers"]');
+  const layerMenuBtn = controls.querySelector('[data-action="layer-menu"]');
+  const layerMenu = controls.querySelector('.layer-menu');
   const hiddenBtn = controls.querySelector('[data-toggle="hidden"]');
   const buildBtn = controls.querySelector('[data-action="build"]');
   const randomBtn = controls.querySelector('[data-action="random"]');
@@ -22,6 +25,7 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits }) {
   const steppers = [...sidesBox.querySelectorAll('.stepper')];
 
   let layers = false;
+  let axis = [0, 1, 2].includes(layerAxis) ? layerAxis : 2; // the side that counts the layers
   let hidden = false;
   let building = false;
   let active = false;
@@ -30,6 +34,7 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits }) {
   // ---------- The lines ----------
 
   const lines = createVolumeLines(out, getUnits);
+  lines.setAxis(axis);
   const r = lines.readout;
   // Hidden cubes: how many show from the start view, and how many hide inside
   out.append(r.step(h('div', { class: 'card-pair' },
@@ -55,15 +60,87 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits }) {
 
   function shapes() {
     const size = sides();
-    return [{ id: 'main', at: [0, 0, 0], size, labels: size, sep: layers ? LAYER_GAP : 0, ghost: hidden }];
+    return [{ id: 'main', at: [0, 0, 0], size, labels: size, sep: layers ? LAYER_GAP : 0, layerAxis: axis, ghost: hidden }];
   }
 
+  // Too many layers to pull apart: the button (and its menu) step aside
   function showLayerButton() {
-    const tooTall = sides()[2] > LAYERS_MAX;
-    if (tooTall && layers) setLayers(false);
-    layersBtn.classList.toggle('is-gone', tooTall);
-    layersBtn.disabled = tooTall;
+    const tooMany = sides()[axis] > LAYERS_MAX;
+    if (tooMany && layers) setLayers(false);
+    if (tooMany) toggleLayerMenu(false);
+    layerSplit.classList.toggle('is-gone', tooMany);
+    layersBtn.disabled = tooMany;
+    layerMenuBtn.disabled = tooMany;
   }
+
+  // ---------- Which way the layers go ----------
+  // Base (the default) stacks layers up; Side and Front stand them up across
+  // the length or the width. Separate layers, layer colors, the build and the
+  // Base × Layers lines all follow. The small button shows the choice.
+
+  const layerItems = [2, 0, 1].map((a) => {
+    const item = h('button', { class: 'pal-btn', role: 'menuitemradio', 'data-value': String(a), 'aria-checked': String(a === axis) },
+      layerIcon(a), h('span', {}, LAYER_NAMES[a]));
+    item.addEventListener('click', () => {
+      setAxis(a);
+      toggleLayerMenu(false);
+      layerMenuBtn.focus({ preventScroll: true });
+    });
+    return item;
+  });
+  layerMenu.append(...layerItems);
+
+  function paintLayerButton() {
+    layerMenuBtn.replaceChildren(layerIcon(axis));
+    for (const item of layerItems) item.setAttribute('aria-checked', String(Number(item.dataset.value) === axis));
+  }
+
+  let menuTimer = null;
+  function toggleLayerMenu(open = layerMenu.hidden) {
+    if (open === !layerMenu.hidden) return;
+    clearTimeout(menuTimer);
+    layerMenuBtn.setAttribute('aria-expanded', String(open));
+    if (open) {
+      layerMenu.hidden = false;
+      requestAnimationFrame(() => layerMenu.classList.add('is-open'));
+      (layerItems.find((i) => Number(i.dataset.value) === axis) ?? layerItems[0]).focus({ preventScroll: true });
+    } else {
+      layerMenu.classList.remove('is-open');
+      menuTimer = setTimeout(() => { layerMenu.hidden = true; }, 160);
+    }
+  }
+
+  function setAxis(next) {
+    if (next === axis) return;
+    axis = next;
+    onLayerAxis(next);
+    paintLayerButton();
+    if (building) stage.cancelBuild();
+    stopBuild();
+    lines.setAxis(axis);
+    showLayerButton();
+    stage.setShapes(shapes());
+    showAll(true);
+  }
+
+  layerMenuBtn.addEventListener('click', () => toggleLayerMenu());
+  document.addEventListener('pointerdown', (event) => {
+    if (!layerMenu.hidden && !event.target.closest('[data-layer-split]')) toggleLayerMenu(false);
+  });
+  layerMenu.addEventListener('keydown', (event) => {
+    const i = layerItems.indexOf(document.activeElement);
+    const move = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (move && i >= 0) {
+      event.preventDefault();
+      event.stopPropagation();
+      layerItems[(i + move + layerItems.length) % layerItems.length].focus();
+    } else if (event.key === 'Escape') {
+      event.stopPropagation();
+      toggleLayerMenu(false);
+      layerMenuBtn.focus();
+    }
+  });
+  paintLayerButton();
 
   function setLayers(on) {
     layers = on;
@@ -104,7 +181,7 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits }) {
     // Every line fades away; they come back in step with the build
     lines.startBuild(sides());
     building = true;
-    stage.build({ speed: SPEEDS[getSpeed()] ?? 1, onEvent });
+    stage.build({ speed: SPEEDS[getSpeed()] ?? 1, axis, onEvent });
   }
 
   // ---------- Random and Reset ----------
@@ -175,6 +252,7 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits }) {
     // Another mode takes over: a build in progress finishes at once
     leave() {
       if (building) stage.cancelBuild();
+      toggleLayerMenu(false);
       active = false;
       stopBuild();
       showAll(false);

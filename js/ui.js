@@ -357,6 +357,49 @@ export function createReadout(root, getUnits) {
 }
 
 export const DIMS = ['len', 'wid', 'hgt'];
+
+// A little box of 3 × 3 × 3 cubes split into three layers along axis (0
+// length, 1 width, 2 height), for the layer menu. Drawn from the start view.
+export function layerIcon(axis) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    return e;
+  };
+  const P = ([x, y, z]) => [x * 0.82 - z * 0.57, x * 0.27 + z * 0.39 - y * 0.88];
+  const d = [0, 2, 1][axis]; // world x, z or y
+  const GAP = 0.6;
+  const faces = [];
+  for (let m = 0; m < 3; m++) {
+    const lo = [0, 0, 0];
+    const hi = [3, 3, 3];
+    lo[d] = m * (1 + GAP);
+    hi[d] = lo[d] + 1;
+    const [x0, y0, z0] = lo;
+    const [x1, y1, z1] = hi;
+    faces.push(
+      ['right', [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]]],
+      ['front', [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]],
+      ['top', [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]]],
+    );
+  }
+  const pts = faces.flatMap(([, f]) => f.map(P));
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const pad = 0.3;
+  const [minX, minY] = [Math.min(...xs) - pad, Math.min(...ys) - pad];
+  const size = Math.max(Math.max(...xs) - minX, Math.max(...ys) - minY) + pad;
+  // Centered in a square
+  const ox = minX - (size - (Math.max(...xs) - minX + pad)) / 2;
+  const oy = minY - (size - (Math.max(...ys) - minY + pad)) / 2;
+  const svg = el('svg', { viewBox: `${ox.toFixed(2)} ${oy.toFixed(2)} ${size.toFixed(2)} ${size.toFixed(2)}`, class: `layer-ico ${DIMS[axis]}`, 'aria-hidden': 'true' });
+  for (const [kind, f] of faces) {
+    svg.append(el('polygon', { class: kind, points: f.map(P).map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' ') }));
+  }
+  return svg;
+}
+export const LAYER_NAMES = ['Side', 'Front', 'Base']; // by axis: length, width, height
 export const SIDE_WORDS = ['length', 'width', 'height'];
 
 // The lines that shrink to fit the column when a number is very large
@@ -388,6 +431,8 @@ export function card({ label, value, unit = null, work = null, kind = '' }) {
 // Build and Predict: the Volume card, then the base and a running count of layers.
 // During a build the card counts every cube as it lands, then the
 // highlighter fills it. (onBuild takes the build's events, see scene.js.)
+// setAxis picks the side that counts the layers (2 height, the default; 0
+// length; 1 width): the base is then the other two sides.
 export function createVolumeLines(out, getUnits, { ask = null } = {}) {
   const r = createReadout(out, getUnits);
   // Under the card: the formula, l × w × h, until the build brings the numbers
@@ -407,15 +452,23 @@ export function createVolumeLines(out, getUnits, { ask = null } = {}) {
     r.show(['vwork'], on);
     r.show(['formula'], !on);
   };
+  const baseSides = [r.side('b1', 0), r.side('b2', 1)];
+  const count = r.side('k', 2);
   out.append(
     ask ? prompt(ask) : '',
     answer,
     h('div', { class: 'work-list' },
-      r.step(workRow('Base', r.side('l', 0), ' × ', r.side('w', 1), ' = ', r.num('B')), 'base'),
-      r.step(workRow(r.word((v) => plural(v.k, 'Layer', 'Layers')), r.num('B'), ' × ', r.side('k', 2), ' = ', r.num('Vk')), 'layers')),
+      r.step(workRow('Base', baseSides[0], ' × ', baseSides[1], ' = ', r.num('B')), 'base'),
+      r.step(workRow(r.word((v) => plural(v.k, 'Layer', 'Layers')), r.num('B'), ' × ', count, ' = ', r.num('Vk')), 'layers')),
   );
   const STEPS = ['base', 'layers'];
-  const valuesFor = ([l, w, hh], k = hh) => ({ l, w, h: hh, B: l * w, k, Vk: l * w * k, V: l * w * hh });
+  let axis = 2;
+  let faces = [0, 1]; // the base's two sides
+  const valuesFor = (size, k = size[axis]) => {
+    const [l, w, hh] = size;
+    const B = size[faces[0]] * size[faces[1]];
+    return { l, w, h: hh, b1: size[faces[0]], b2: size[faces[1]], B, k, Vk: B * k, V: l * w * hh };
+  };
   let box = [1, 1, 1];
   let landed = 0;
   let timers = [];
@@ -439,6 +492,19 @@ export function createVolumeLines(out, getUnits, { ask = null } = {}) {
     readout: r,
     answer,
     showAll,
+    // The side that counts the layers; the numbers follow at once
+    setAxis(next) {
+      axis = next;
+      faces = [0, 1, 2].filter((k) => k !== axis);
+      baseSides.forEach((el, i) => {
+        el.classList.remove(...DIMS);
+        el.classList.add(DIMS[faces[i]]);
+      });
+      count.classList.remove(...DIMS);
+      count.classList.add(DIMS[axis]);
+      const { b1, b2, B, k, Vk } = valuesFor(box);
+      r.set({ b1, b2, B, k, Vk }, true);
+    },
     // A build starts: the working fades away and the card starts at 0.
     startBuild(next) {
       clearTimers();
