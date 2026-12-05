@@ -6,13 +6,16 @@ Volume Builder is a projector tool for teaching the volume of boxes (rectangular
 
 ![Volume Builder: a 6 × 4 × 5 box of cubes, with "Volume 120 cubic units" and the base and layers working on the right](screenshot.jpg)
 
-**The five modes**
+**The four modes**
 
-- **Build:** set the length, width and height, then watch the box build itself.
+- **Build:** set the length, width and height, then watch the box build itself. Random box and Reset pick a new box, and the Chisel takes cubes out.
 - **Predict:** the class works out the volume first, then you reveal it. There is an optional timer.
 - **Hunt:** find every box with a given volume (for example, every box that holds 24 cubes).
-- **Composite:** two boxes joined into one shape. Find the total volume.
 - **Missing side:** you know the volume and two sides. Find the third.
+
+**Composite**, the switch beside the modes, turns Build, Predict and Missing side into shapes made of two or three boxes joined together, or a box with a piece cut out.
+
+**Help:** Settings in the app (the button with two sliders, at the top right) has a link to a plain help page with every keyboard shortcut. It's also at [aaronrausch.github.io/volume-builder/help.html](https://aaronrausch.github.io/volume-builder/help.html).
 
 ---
 
@@ -63,9 +66,10 @@ This works without the internet, so it is also a backup if the school network bl
 - **Full screen gives the biggest picture.** Press **F11** on Windows, or **Control + Command + F** on a Mac.
 - Everything scales to fit the window. It is designed for 1920 × 1080 and also works at 1280 × 720 and 1024 × 768.
 - In a bright room, press **D** for light mode. Press **C** to try other box colors.
+- The button with two sliders at the top right opens **Settings**: a background, box colors (some give every layer its own color), your own color for each layer, and switches to hide the timer, the side labels or the sounds.
 - Drag the box to turn it any way, even upside down. Press **U** (or the button beside the views) to stand it upright again.
 - Press **P** to pause a build mid-way and talk about it, and **P** again to go on.
-- The app remembers your units, speed, sound, colors, light or dark, and the last mode, in this browser on this computer.
+- The app remembers your units, speed, sound, colors, background, light or dark, your Settings choices and the last mode, in this browser on this computer.
 
 ## Change the limits
 
@@ -94,18 +98,22 @@ Press **?** in the app to see these on screen.
 | H | Hide or show the numbers (Predict) |
 | L | Separate or join the layers (Build); Split or Join (Composite) |
 | X | Show or hide the hidden cubes (Build) |
+| K | Chisel on or off: click a cube to take it out (Build) |
+| Z | Put back the last chisel cut (Build) |
 | S | Switch between Auto and Solid drawing |
 | ← → | Turn the box |
 | ↑ ↓ | Tilt the box |
 | U | Level: stand the box upright |
 | 0 | Start view |
-| 1 to 5 | Switch mode |
-| R | Random box (Predict) or New problem (Missing side) |
+| 1 to 4 | Switch mode |
+| J | Composite on or off |
+| R | Random box, Random shape or New shape, or New problem (Missing side) |
 | T | Start or stop the timer (Predict) |
 | C | Next box colors (Shift + C goes back) |
 | D | Light or dark |
 | M | Mute or unmute |
 | ? | Show or hide the shortcut sheet |
+| Esc | Close a menu, the shortcut sheet or Settings |
 
 Shortcuts do nothing while you are typing in a number box, so typing a number never sets one off.
 
@@ -123,21 +131,24 @@ Shortcuts do nothing while you are typing in a number box, so typing a number ne
 For anyone changing the app later:
 
 ```
-index.html            the page: top bar, left controls, stage, right column
+index.html            the page: top bar, left controls, stage, right column, Settings
+help.html             the Help page, with every keyboard shortcut
 css/styles.css        every color, size and animation timing on the page
-js/config.js          limits, build timings, units and box colors (start here)
+js/config.js          limits, build timings, units, box colors and backgrounds (start here)
 js/main.js            starts the app, switches modes, keyboard shortcuts, saved settings
 js/scene.js           the 3D stage: camera, side labels, transitions, Level and Pause
 js/turn.js            dragging to turn the box, and zooming
-js/cubes.js           the separate cubes and how they build
+js/cubes.js           the separate cubes, how they build, hidden cubes and the chisel's pick
 js/solid.js           the solid box with its grid, for big sizes
 js/shading.js         box colors and crisp edges
+js/color.js           the smooth color steps for layer colors and your own colors
+js/composite.js       composite shapes: where each box goes, cut-outs, random shapes
 js/anim.js            easing, timing and the clock that Pause stops
 js/math.js            the math (volume, Hunt's boxes, missing side), with no drawing
 js/ui.js              number boxes, cards and the working on the right
 js/sound.js           every sound (made in code, no audio files)
-js/modes/             one file per mode
-tests/math.test.js    checks for math.js (run: node --test tests/)
+js/modes/             one file per mode, plus composite.js for the Composite versions
+tests/                checks for math.js, color.js and composite.js (run: node --test)
 vendor/three/         Three.js, the 3D library, copied in so nothing loads from other sites
 fonts/lexend/         the Lexend font
 SPEC.md, PLAN.md      the full design and the build plan

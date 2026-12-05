@@ -13,6 +13,7 @@ Drafted 2026-12-04 from `SPEC.md`. `SPEC.md` stays the source of truth; this fil
 | Readability redesign | Done 2026-12-05, after you tried Phase 4 |
 | 5. Finish | Done 2026-12-05 |
 | 6. Put it online | Done 2026-12-05: [aaronrausch.github.io/volume-builder](https://aaronrausch.github.io/volume-builder/) |
+| 7. Your list after trying it online | Done 2026-12-05 (local; goes online with your OK). Notes at the end |
 
 **Redesign (2026-12-04).** You found the first layout awful: buttons out of line, huge clunky text, and the picture stuck on the left. It isn't beautiful or elegant. Following your concept art, the 3D picture is now centered, with a narrow column of controls on the left and the equations on the right. Text is small and quiet, and the look is dark and glowing. SPEC §1, §2, §3.4, §4, §5 and §10 now describe this. Dark is the default. The light "paper" version stays behind `?theme=light`.
 
@@ -218,3 +219,35 @@ With your OK, `volume-builder` becomes a local git repo with a commit at the end
 - Fixed after you tried the drag: it felt sticky and went the wrong way. The free trackball turned about the screen's axes, so a sideways drag from the start view tipped the box over (one 600 px drag: tipped 15° and swung under the box), and circles left it rolled 28°. Now dragging works like the arrow keys: sideways spins the box on its own up direction, up and down tips it over with no limit (upside-down still works), and it never rolls. Checked with real mouse drags: the near side follows the pointer, also upside-down; no tip or roll after long drags and circles; 60 fps.
 
 Since Phase 6 the repo is public at [github.com/aaronrausch/volume-builder](https://github.com/aaronrausch/volume-builder). Like `treasure-hunt`, its commits are signed `Claude <noreply@anthropic.com>`, so no personal email appears in the public history.
+
+## Phase 7: your list after trying it online (2026-12-05)
+
+What you asked for, and what changed (SPEC has the details, each with a dated note):
+
+1. **Timer flash:** each second's segment fades out over a fixed track; no white blink. The stopwatch moved to the page's bottom-right corner.
+2. **Level light:** lights only when the box is upside-down, and its arrow turns smoothly.
+3. **Help page:** `help.html`, plain words and no names, with every keyboard shortcut. Linked from Settings.
+4. **Two layers changing color at once:** the top layer keeps its accent one beat longer (Missing side's last slice too).
+5. **Colors:** layer palettes (Rainbow, Sunrise, Sea, Candy, Forest) and Slate, plus Your own: pick a color for any of 12 layers and `color.js` fills the rest with an even OKLCH gradient.
+6. **Backgrounds:** Glow, Plain, Ocean, Dusk, Forest and Graph paper, each dark and light.
+7. **Composite:** a switch beside the tabs (key J) for Build, Predict and Missing side. Up to three boxes, any side (right, left, back, front, top) slid to either end or the middle, cut-outs that leave a notch, and random shapes (2 boxes, 3 boxes, cut out or mix) at the Predict difficulties. Random shapes never hide a box from the start view (each must show 35% of its faces).
+8. **Settings:** a sliders button at the top right: look, in-class switches (timer, side labels, sound), your own colors, Reset settings and Help.
+9. **Jumping labels:** the camera now re-fits in step with a shape change, so labels glide straight to their new spot.
+10. **Build Random box and Reset:** Random is mostly 1 to 10, rarely over 20, up to 100. Reset is 1 × 1 × 1.
+11. **Chisel (K):** click a cube to take it out, or drag across a block; Undo (Z) and Put back. The card reads "4 × 3 × 3 − 7" and the counts follow.
+12. **Hidden cubes follow the view:** cubes ease in and out of hidden as the box turns, drawn with soft stripes; Seen and Hidden update live.
+13. **Which way the layers go:** a small menu beside Separate layers picks Base (default), Side or Front. Layers, colors, the build and the working all follow.
+
+**How it was checked**
+
+- `node --test`: 45 pass (new: color gradients, composite placing, soundness, cut-outs, visibility and random shapes).
+- The Chrome check script, updated for the Composite switch (the composite versions of Build, Predict and Missing side are in every check):
+  - Text: smallest 14 px at 1920 × 1080 in every mode, the shortcut sheet and the color menu.
+  - Layout: every mode and composite version with the largest numbers, at all three sizes: nothing off screen, clipped or overlapping (Hunt's shelf still reaches 8 px into the margin on purpose, as in Phase 5).
+  - Network: 30 requests, none to other sites.
+  - Frame rate while turning: 12 × 12 × 12 and 100 × 100 × 100 both a steady 16.7 ms (no frame over 20 ms).
+  - Build times at Normal: unchanged from Phase 5 (longest 8.07 s); composite Build 8.06 s.
+  - Typing every shortcut, J, K and Z included, into every field changes nothing but the field; Space in a field starts nothing.
+  - Labels: no step at all while sides change by one; layers fade back one at a time; drag and Level as in Phase 6; a side changed mid-build ends clean.
+- By hand in headless Chrome, with screenshots: the composer (tabs, + C, cut-outs, Split, Remove C, Random shape), composite Predict and Missing side with cut-outs and Big, the layer menu (Side reads "Base: 3 × 3 = 9", "Layers: 9 × 4"), the chisel (single clicks, block drags, undo, put back; "4 × 3 × 3 − 7 = 29", Seen 21 / Hidden 8), live hidden cubes from Front (Seen 12 / Hidden 24) and after turning, stripes in light, and the Help page in dark and light.
+- `?debug` exposes the stage as `window.stage` for these checks.
