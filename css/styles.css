@@ -138,6 +138,10 @@
   :root { --t-ui: 0ms; --t-small: 0ms; --t-fade: 0ms; --t-move: 0ms; }
 }
 
+/* Light/dark and box colors crossfade the whole window (a view transition) */
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 260ms; animation-timing-function: ease-out; }
+
 *, *::before, *::after { box-sizing: border-box; }
 
 html, body { height: 100%; }

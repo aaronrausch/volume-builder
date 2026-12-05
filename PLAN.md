@@ -11,7 +11,8 @@ Drafted 2026-12-04 from `SPEC.md`. `SPEC.md` stays the source of truth; this fil
 | 3. Build mode | Done 2026-12-05 |
 | 4. The other four modes | Done 2026-12-05 |
 | Readability redesign | Done 2026-12-05, after you tried Phase 4 |
-| 5 and 6 | Not started |
+| 5. Finish | Done 2026-12-05 |
+| 6. Put it online | Waiting for your OK |
 
 **Redesign (2026-12-04).** You found the first layout awful: buttons out of line, huge clunky text, and the picture stuck on the left. It isn't beautiful or elegant. Following your concept art, the 3D picture is now centered, with a narrow column of controls on the left and the equations on the right. Text is small and quiet, and the look is dark and glowing. SPEC §1, §2, §3.4, §4, §5 and §10 now describe this. Dark is the default. The light "paper" version stays behind `?theme=light`.
 
@@ -90,6 +91,21 @@ You tried the app after Phase 4. The right column's numbers were too small to re
 - Timer: now a stopwatch in the stage's top left (crown, one segment per second, "0:30", coral for the last 5 seconds), away from the volume.
 - `vendor/three/addons/` is gone: `turn.js` replaced OrbitControls.
 - How it was checked: `node --test tests/` (24 pass, 4 new for Level). Headless Chrome on the GPU: every mode at 1920 × 1080, 1280 × 720 with the largest numbers and 1024 × 768 in light; a Predict reveal frame by frame; Pause (frames 2.5 s apart identical, then play finishes at 36); a real mouse drag upside-down then Level; the color menu by mouse and keyboard (arrows, Space, Enter, Escape, click outside); P, U, C, D; and the earlier keyboard and mouse runs for every mode, with no errors.
+
+**Phase 5 notes (2026-12-05)**
+
+Every §10 item was checked with a Chrome script (real mouse and keyboard input, the GPU on, the page exactly 1920 × 1080, 1280 × 720 or 1024 × 768):
+
+- Text: the smallest text at 1920 × 1080 is 14 px (the A and B chips and small notes); controls are 15 px. With the browser's tabs and address bar showing, the page is about 994 px tall, so everything is about 8% smaller (controls 13.8 px). Full screen gives the full size, and the README says so.
+- Layout: every mode with the largest numbers (`?worst`), after its build or reveal, at all three sizes. Nothing leaves the screen or its column, nothing is clipped and nothing overlaps. (Hunt's shelf reaches 8 px into the page margin on purpose, so a found box's hover highlight lines up with the column edge.)
+- Network: 21 requests through every mode, light and dark and a palette change, all to the app's own address.
+- Frame rate while dragging the box round and round for 5 s: 12 × 12 × 12 cubes and the 100 × 100 × 100 solid both hold 60 fps (median 16.7 ms, no frame over 20 ms; with a normal browser window, one 33 ms frame in 300 on the solid). Every edge shows after turning.
+- Build times at Normal: 1 × 1 × 1 1.2 s; 1 × 1 × 12 7.7 s; 12 × 12 × 12, 11 × 12 × 12 and 5 × 6 × 12 8.05 s; 100 × 100 × 100 5.7 s; Composite 8.05 s (largest too); Missing side 1.9 s (largest 5.3 s); Predict 5.0 s (largest 5.7 s).
+- Typing: every key shortcut (P C D U M H L X S R T 0 to 5 and ?) typed into every number field in every mode changes nothing but the field; Space in a field starts no build.
+- Side changed mid-build (shrinking during the base, shrinking and growing during the layers, 12 to 13 during a build, and 13 back to 5 during a solid build): the old build stops, the box ends at the new size with no extra or missing cubes, nothing still falling or in the accent color, and the right numbers.
+- 12 ↔ 13: frame by frame, cubes and solid crossfade with no flicker, pop or camera jump.
+- Fixed: switching light and dark or box colors used to change the window in one frame. It now crossfades (a view transition, 260 ms; instant under reduce motion).
+- README: written for the teacher (GitHub Pages steps, updating, running it locally, projecting tips, limits, shortcuts, troubleshooting, a file map), with `screenshot.jpg`. Whether the GitHub steps work on a fresh account needs a person to try them.
 
 ---
 

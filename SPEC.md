@@ -67,7 +67,7 @@ Each cube face has its own color. The color runs from the bottom layer of the sh
 
 Color is never the only signal. Box A and Box B also carry "A" and "B" labels, and every side's number sits next to its word or its edge.
 
-**Box colors.** *(Added 2026-12-05.)* A round color button in the top bar opens a menu of six palettes, each shown as a gradient dot: Ocean (the colors above, the default), Mint, Grape, Sunset, Berry and Layers. Layers paints every layer its own color (red, orange, green, blue, violet, from the bottom up), so "one layer, repeated" shows at a glance. Each palette has an accent (the newest layer and the hidden cubes) and a partner color for Box B that stay clearly different from it. Key C goes to the next palette. The menu stays open while the teacher tries colors; Escape or a click outside closes it.
+**Box colors.** *(Added 2026-12-05.)* A round color button in the top bar opens a menu of six palettes, each shown as a gradient dot: Ocean (the colors above, the default), Mint, Grape, Sunset, Berry and Layers. Layers paints every layer its own color (red, orange, green, blue, violet, from the bottom up), so "one layer, repeated" shows at a glance. Each palette has an accent (the newest layer and the hidden cubes) and a partner color for Box B that stay clearly different from it. Key C goes to the next palette. The menu stays open while the teacher tries colors; Escape or a click outside closes it. Switching palettes, or light and dark, crossfades the whole window in about a quarter second *(added 2026-12-05)*.
 
 All colors for both versions live in `js/config.js` (the palettes) and the top of `css/styles.css`. The light version of each palette is worked out from its dark one unless `config.js` spells it out.
 
@@ -330,6 +330,7 @@ volume-builder/
   tests/math.test.js    run with: node --test tests/
   LICENSES.md           Three.js (MIT) and Lexend (OFL)
   README.md
+  screenshot.jpg        the README's picture
 ```
 
 Copy every library and font into the repo. The app must make no requests to other sites, because school networks often block CDNs.
@@ -366,8 +367,10 @@ Write it in plain language for a tech novice or intermediate user. Use short num
 
 ## 10. Done when
 
-- [ ] All five modes work, using only the mouse and only the keyboard.
-- [ ] `node --test tests/` passes, including:
+*Checked 2026-12-05 (Phase 5) in headless Chrome on the GPU, unless noted. PLAN.md has the numbers.*
+
+- [x] All five modes work, using only the mouse and only the keyboard.
+- [x] `node --test tests/` passes, including:
   - `boxesWithVolume(24)` returns exactly 6 boxes: 1×1×24, 1×2×12, 1×3×8, 1×4×6, 2×2×6, 2×3×4.
   - `boxesWithVolume(36)` returns exactly 8: 1×1×36, 1×2×18, 1×3×12, 1×4×9, 1×6×6, 2×2×9, 2×3×6, 3×3×4.
   - `boxesWithVolume(24, 12)` returns 5 (1×1×24 is left out).
@@ -376,15 +379,15 @@ Write it in plain language for a tech novice or intermediate user. Use short num
   - `missingSide(36, 4, 3)` is 3.
   - `sameBox([2,3,4], [4,3,2])` is true.
   - `formatNumber(1000000)` is `"1,000,000"`.
-- [ ] A 12 × 12 × 12 cube box and a 100 × 100 × 100 solid both rotate at a steady 60 fps on an ordinary laptop, with every cube edge visible and no grid shimmer.
-- [ ] Going from 12 to 13 and back crossfades smoothly, with no flicker, pop or camera jump.
-- [ ] No build takes longer than about 8 s at Normal speed, at any size.
-- [ ] Text sizes match section 2.3 in a 1920 × 1080 window (nothing under 14 px), and the layout holds at 1280 × 720 and 1024 × 768 with nothing cut off, including the 1,000,000 equations.
-- [ ] Nothing on screen changes without a transition, except under "reduce motion".
-- [ ] The browser's network tab shows no requests to other sites after the page loads.
-- [ ] Typing in a number field never fires a shortcut.
-- [ ] Changing a side in the middle of a build stops the old animation cleanly, with no leftover cubes.
-- [ ] The README steps work on a fresh GitHub account.
+- [x] A 12 × 12 × 12 cube box and a 100 × 100 × 100 solid both rotate at a steady 60 fps on an ordinary laptop, with every cube edge visible and no grid shimmer.
+- [x] Going from 12 to 13 and back crossfades smoothly, with no flicker, pop or camera jump.
+- [x] No build takes longer than about 8 s at Normal speed, at any size.
+- [x] Text sizes match section 2.3 in a 1920 × 1080 window (nothing under 14 px), and the layout holds at 1280 × 720 and 1024 × 768 with nothing cut off, including the 1,000,000 equations. *(Measured with the page itself 1920 × 1080, as in full screen. With the browser's tabs and address bar showing, everything is about 8% smaller.)*
+- [x] Nothing on screen changes without a transition, except under "reduce motion".
+- [x] The browser's network tab shows no requests to other sites after the page loads.
+- [x] Typing in a number field never fires a shortcut.
+- [x] Changing a side in the middle of a build stops the old animation cleanly, with no leftover cubes.
+- [ ] The README steps work on a fresh GitHub account. *(Needs a person: Claude can't make a GitHub account. Checked against GitHub's current screens as far as possible.)*
 
 ---
 

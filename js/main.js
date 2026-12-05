@@ -11,6 +11,7 @@ import { createHuntMode } from './modes/hunt.js';
 import { createCompositeMode } from './modes/composite.js';
 import { createMissingMode } from './modes/missing.js';
 import * as sound from './sound.js';
+import { reducedMotion } from './anim.js';
 
 const params = new URLSearchParams(location.search);
 // `?worst` fills every number with the largest values, to check that the layout holds.
@@ -52,6 +53,12 @@ function paintPage() {
   for (const item of paletteItems) item.querySelector('.pal-dot').style.background = swatch(settings.theme, item.dataset.value);
 }
 
+// A new look crossfades the whole window, the 3D picture included
+function smoothly(change) {
+  if (document.startViewTransition && !reducedMotion() && root.classList.contains('ready')) document.startViewTransition(change);
+  else change();
+}
+
 const themeBtn = document.getElementById('theme');
 function showTheme() {
   const next = settings.theme === 'dark' ? 'Light mode' : 'Dark mode';
@@ -61,9 +68,11 @@ function showTheme() {
 function setTheme(next) {
   settings.theme = next;
   saveSettings();
-  paintPage();
-  showTheme();
-  stage.setTheme(next);
+  smoothly(() => {
+    paintPage();
+    showTheme();
+    stage.setTheme(next);
+  });
 }
 themeBtn.addEventListener('click', () => setTheme(settings.theme === 'dark' ? 'light' : 'dark'));
 
@@ -82,8 +91,10 @@ function setPalette(next) {
   settings.palette = next;
   saveSettings();
   for (const item of paletteItems) item.setAttribute('aria-checked', String(item.dataset.value === next));
-  paintPage();
-  stage.setPalette(next);
+  smoothly(() => {
+    paintPage();
+    stage.setPalette(next);
+  });
 }
 let menuTimer = null;
 function toggleMenu(open = paletteMenu.hidden) {
