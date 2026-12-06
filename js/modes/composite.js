@@ -11,7 +11,7 @@ import { BUILD, DIFFICULTY, MAX_SIDE, SPEEDS } from '../config.js';
 import { buildTimeline } from '../math.js';
 import { tween, reducedMotion } from '../anim.js';
 import { h, readSides, createReadout, initSegmented, plural, prompt, workRow, card, DIMS } from '../ui.js';
-import { placeParts, compositeVolume, sizeLimits, isValid, findSpot, randomComposite, TAGS } from '../composite.js';
+import { placeParts, compositeVolume, sizeLimits, isValid, findSpot, randomComposite, otherSplit, TAGS } from '../composite.js';
 import * as sound from '../sound.js';
 import { createFlash } from '../flash.js';
 
@@ -52,6 +52,28 @@ export function stageShapes(boxes, { split = false, cut = Infinity, solid = -1 }
       holes: i === 0 ? notches : undefined, cut: p.cut, ghost: p.cut && rank[i] !== solid,
     }];
   });
+}
+
+// Another way (W): the same shape split into other boxes (otherSplit in
+// composite.js), with its own working and the same total. The button is off
+// when there is no other way in three boxes or fewer.
+function createOtherWay(button, onToggle) {
+  let other = null;
+  const self = {
+    get boxes() { return other; },
+    // A new shape: back to its own boxes
+    reset(boxes) {
+      other = null;
+      button.setAttribute('aria-pressed', 'false');
+      button.disabled = !otherSplit(boxes);
+    },
+    toggle(boxes) {
+      other = other ? null : otherSplit(boxes);
+      button.setAttribute('aria-pressed', String(Boolean(other)));
+      onToggle();
+    },
+  };
+  return self;
 }
 
 // Builds the shape on the stage: A, then each joined box as the one before
@@ -428,7 +450,10 @@ export function createCompositeBuild({ stage, controls, out, getSpeed, getUnits 
   const randomBtn = controls.querySelector('[data-action="random"]');
   const resetBtn = controls.querySelector('[data-action="reset"]');
   const lines = createCompositeLines(out, getUnits, { ask: 'What is the total volume?' });
-  const composer = createComposer(controls.querySelector('[data-composer]'), { onChange: () => update() });
+  const otherBtn = controls.querySelector('[data-toggle="other"]');
+  const other = createOtherWay(otherBtn, () => update());
+  // A change to the boxes shows them as made, not split another way
+  const composer = createComposer(controls.querySelector('[data-composer]'), { onChange: () => { other.reset(composer.boxes); update(); } });
   // Hide: Nothing, Total or All; H hides (as last chosen) or shows
   const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'none', (value) => setHide(value));
   let lastHide = 'all';
@@ -436,7 +461,9 @@ export function createCompositeBuild({ stage, controls, out, getSpeed, getUnits 
   let run = null;
   let active = false;
 
-  const shapes = () => stageShapes(composer.boxes, { split });
+  // The boxes on show: as made, or split another way
+  const shown = () => other.boxes ?? composer.boxes;
+  const shapes = () => stageShapes(shown(), { split });
 
   function stopRun() {
     run?.cancel();
@@ -447,14 +474,14 @@ export function createCompositeBuild({ stage, controls, out, getSpeed, getUnits 
     if (!active) return;
     stopRun();
     stage.setShapes(shapes());
-    lines.showAll(composer.boxes, animate);
+    lines.showAll(shown(), animate);
   }
 
   function build() {
     if (!active) return;
     stopRun();
     if (split) setSplit(false, false);
-    const boxes = composer.boxes;
+    const boxes = shown();
     lines.start(boxes);
     run = runBuild({
       stage,
@@ -476,8 +503,8 @@ export function createCompositeBuild({ stage, controls, out, getSpeed, getUnits 
   function setHide(value) {
     if (value !== 'none') lastHide = value;
     hideSeg.set(value);
-    lines.setHide(value, composer.boxes);
-    if (active && !run) lines.showAll(composer.boxes, false);
+    lines.setHide(value, shown());
+    if (active && !run) lines.showAll(shown(), false);
   }
   function toggleHide() {
     if (active) setHide(hideSeg.value === 'none' ? lastHide : 'none');
@@ -499,14 +526,18 @@ export function createCompositeBuild({ stage, controls, out, getSpeed, getUnits 
       if (JSON.stringify(next) !== before) break;
     }
     composer.set(next);
+    other.reset(next);
     update();
   }
 
   buildBtn.addEventListener('click', build);
+  otherBtn.addEventListener('click', () => other.toggle(composer.boxes));
+  other.reset(composer.boxes);
   splitBtn.addEventListener('click', () => setSplit(!split));
   randomBtn.addEventListener('click', random);
   resetBtn.addEventListener('click', () => {
     composer.set(START_BOXES);
+    other.reset(START_BOXES);
     if (split) setSplit(false, false);
     update();
     stage.setView('start');
@@ -516,7 +547,7 @@ export function createCompositeBuild({ stage, controls, out, getSpeed, getUnits 
     enter() {
       active = true;
       stage.setShapes(shapes());
-      lines.showAll(composer.boxes, false);
+      lines.showAll(shown(), false);
       requestAnimationFrame(lines.fit);
     },
     leave() {
@@ -527,7 +558,7 @@ export function createCompositeBuild({ stage, controls, out, getSpeed, getUnits 
       if (!active || !controls.contains(event.target)) return;
       composer.onSides();
     },
-    keys: { ' ': build, l: () => active && setSplit(!split), r: random, h: toggleHide },
+    keys: { ' ': build, l: () => active && setSplit(!split), r: random, h: toggleHide, w: () => active && !otherBtn.disabled && other.toggle(composer.boxes) },
     setUnits: lines.setUnits,
   };
 }
@@ -554,6 +585,19 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
   let boxes = randomComposite(Math.random, DIFFICULTY[dealt], 'any');
   let run = null;
   let active = false;
+  // Another way (W): the same shape split into other boxes, before or after
+  // Reveal; after, its working shows at once, to the same total
+  const otherBtn = controls.querySelector('[data-toggle="other"]');
+  const other = createOtherWay(otherBtn, () => {
+    if (!revealed) {
+      cover();
+      return;
+    }
+    stopRun();
+    if (active) stage.setShapes(stageShapes(shown(), { split }));
+    lines.showAll(shown(), true);
+  });
+  const shown = () => other.boxes ?? boxes;
 
   function stopRun() {
     run?.cancel();
@@ -563,15 +607,15 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
   function cover() {
     stopRun();
     revealed = false;
-    lines.cover(boxes, hideSeg.value === 'all');
-    if (active) stage.setShapes(stageShapes(boxes, { split }));
+    lines.cover(shown(), hideSeg.value === 'all');
+    if (active) stage.setShapes(stageShapes(shown(), { split }));
   }
 
   function setSplit(on) {
     split = on;
     splitBtn.setAttribute('aria-pressed', String(split));
     splitBtn.textContent = split ? 'Join' : 'Split';
-    if (active && !run) stage.setShapes(stageShapes(boxes, { split }));
+    if (active && !run) stage.setShapes(stageShapes(shown(), { split }));
   }
 
   function newShape() {
@@ -582,6 +626,7 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
       boxes = randomComposite(Math.random, DIFFICULTY[dealt], kindSeg.value);
       if (JSON.stringify(boxes) !== before) break;
     }
+    other.reset(boxes);
     timer.stop();
     cover();
   }
@@ -593,16 +638,17 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
     flash.clear();
     revealed = true;
     if (split) setSplit(false);
-    lines.start(boxes);
+    const now = shown();
+    lines.start(now);
     run = runBuild({
       stage,
-      boxes,
+      boxes: now,
       speed: getSpeed(),
       onPart: (i) => lines.part(i),
       onDone: (cancelled) => {
         run = null;
-        if (cancelled) lines.showAll(boxes, true);
-        else lines.end(boxes, () => { if (!reducedMotion()) sound.chime(); });
+        if (cancelled) lines.showAll(now, true);
+        else lines.end(now, () => { if (!reducedMotion()) sound.chime(); });
       },
     });
   }
@@ -617,6 +663,8 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
   revealBtn.addEventListener('click', reveal);
   randomBtn.addEventListener('click', newShape);
   splitBtn.addEventListener('click', () => setSplit(!split));
+  otherBtn.addEventListener('click', () => other.toggle(boxes));
+  other.reset(boxes);
   cover();
 
   return {
@@ -624,7 +672,7 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
       active = true;
       // The difficulty changed in another mode: a new shape to match
       if (dealt !== getDifficulty()) newShape();
-      else stage.setShapes(stageShapes(boxes, { split }));
+      else stage.setShapes(stageShapes(shown(), { split }));
       requestAnimationFrame(lines.fit);
     },
     leave() {
@@ -636,7 +684,8 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
     },
     onSides() {},
     onDifficulty: newShape,
-    keys: { ' ': reveal, r: newShape, h: toggleHide, l: () => active && setSplit(!split), t: () => timer.toggle(), f: () => active && flash.show() },
+    keys: { ' ': reveal, r: newShape, h: toggleHide, l: () => active && setSplit(!split), t: () => timer.toggle(), f: () => active && flash.show(),
+      w: () => active && !otherBtn.disabled && other.toggle(boxes) },
     stopTimer: () => timer.stop(),
     setUnits: lines.setUnits,
   };

@@ -7,35 +7,35 @@
 <meta name="description" content="Unit cubes stack into rectangular prisms, so volume is one layer, repeated.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230E121B'/%3E%3Cpath d='M6 11l10-5 10 5-10 5z' fill='%239BE3F5'/%3E%3Cpath d='M6 11l10 5v11L6 22z' fill='%234A8FD0'/%3E%3Cpath d='M26 11l-10 5v11l10-5z' fill='%232F5C9E'/%3E%3Cpath d='M6 11l10-5 10 5v11l-10 5-10-5zM6 11l10 5 10-5M16 16v11' fill='none' stroke='%23DDF6FF' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/lexend/lexend-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/styles.css?v=20261206-0048">
+<link rel="stylesheet" href="css/styles.css?v=20261206-0054">
 <script type="importmap">
 {
   "imports": {
     "three": "./vendor/three/three.module.js",
-    "./js/anim.js": "./js/anim.js?v=20261206-0048",
-    "./js/block-tiles.js": "./js/block-tiles.js?v=20261206-0048",
-    "./js/color.js": "./js/color.js?v=20261206-0048",
-    "./js/composite.js": "./js/composite.js?v=20261206-0048",
-    "./js/config.js": "./js/config.js?v=20261206-0048",
-    "./js/cubes.js": "./js/cubes.js?v=20261206-0048",
-    "./js/flash.js": "./js/flash.js?v=20261206-0048",
-    "./js/main.js": "./js/main.js?v=20261206-0048",
-    "./js/math.js": "./js/math.js?v=20261206-0048",
-    "./js/modes/build.js": "./js/modes/build.js?v=20261206-0048",
-    "./js/modes/composite.js": "./js/modes/composite.js?v=20261206-0048",
-    "./js/modes/hunt.js": "./js/modes/hunt.js?v=20261206-0048",
-    "./js/modes/missing.js": "./js/modes/missing.js?v=20261206-0048",
-    "./js/modes/predict.js": "./js/modes/predict.js?v=20261206-0048",
-    "./js/scene.js": "./js/scene.js?v=20261206-0048",
-    "./js/shading.js": "./js/shading.js?v=20261206-0048",
-    "./js/solid.js": "./js/solid.js?v=20261206-0048",
-    "./js/sound.js": "./js/sound.js?v=20261206-0048",
-    "./js/turn.js": "./js/turn.js?v=20261206-0048",
-    "./js/ui.js": "./js/ui.js?v=20261206-0048"
+    "./js/anim.js": "./js/anim.js?v=20261206-0054",
+    "./js/block-tiles.js": "./js/block-tiles.js?v=20261206-0054",
+    "./js/color.js": "./js/color.js?v=20261206-0054",
+    "./js/composite.js": "./js/composite.js?v=20261206-0054",
+    "./js/config.js": "./js/config.js?v=20261206-0054",
+    "./js/cubes.js": "./js/cubes.js?v=20261206-0054",
+    "./js/flash.js": "./js/flash.js?v=20261206-0054",
+    "./js/main.js": "./js/main.js?v=20261206-0054",
+    "./js/math.js": "./js/math.js?v=20261206-0054",
+    "./js/modes/build.js": "./js/modes/build.js?v=20261206-0054",
+    "./js/modes/composite.js": "./js/modes/composite.js?v=20261206-0054",
+    "./js/modes/hunt.js": "./js/modes/hunt.js?v=20261206-0054",
+    "./js/modes/missing.js": "./js/modes/missing.js?v=20261206-0054",
+    "./js/modes/predict.js": "./js/modes/predict.js?v=20261206-0054",
+    "./js/scene.js": "./js/scene.js?v=20261206-0054",
+    "./js/shading.js": "./js/shading.js?v=20261206-0054",
+    "./js/solid.js": "./js/solid.js?v=20261206-0054",
+    "./js/sound.js": "./js/sound.js?v=20261206-0054",
+    "./js/turn.js": "./js/turn.js?v=20261206-0054",
+    "./js/ui.js": "./js/ui.js?v=20261206-0054"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=20261206-0048"></script>
+<script type="module" src="js/main.js?v=20261206-0054"></script>
 </head>
 <body data-mode="build">
 <div class="backdrop" aria-hidden="true"></div>
@@ -240,8 +240,11 @@
         </div>
         <div class="row">
           <button class="btn primary" data-action="reveal">Reveal</button>
-          <button class="btn" data-toggle="split" aria-pressed="false" title="Split (L)">Split</button>
           <button class="btn flash-btn" data-action="flash" title="Flash (F)">Flash<span class="flash-bar" aria-hidden="true"></span></button>
+        </div>
+        <div class="row">
+          <button class="btn" data-toggle="split" aria-pressed="false" title="Split (L)">Split</button>
+          <button class="btn" data-toggle="other" aria-pressed="false" title="Another way (W)">Another way</button>
         </div>
       </section>
 
@@ -314,9 +317,10 @@
             <button class="btn" data-action="random" title="Random shape (R)">Random shape</button>
             <button class="btn" data-action="reset">Reset</button>
           </div>
-          <div class="row">
+          <div class="row tight">
             <button class="btn primary" data-action="build">Build</button>
             <button class="btn" data-toggle="split" aria-pressed="false" title="Split (L)">Split</button>
+            <button class="btn" data-toggle="other" aria-pressed="false" title="Another way (W)">Another way</button>
           </div>
           <div class="field">
             <span class="field-label">Hide</span>
@@ -477,6 +481,7 @@
       <div><dt><kbd>P</kbd></dt><dd>Pause or play</dd></div>
       <div><dt><kbd>H</kbd></dt><dd>Hide or show the answer</dd></div>
       <div><dt><kbd>L</kbd></dt><dd>Separate layers, or Split in Composite</dd></div>
+      <div><dt><kbd>W</kbd></dt><dd>Another way to split</dd></div>
       <div><dt><kbd>X</kbd></dt><dd>Hidden cubes (Shift locks them)</dd></div>
       <div><dt><kbd>K</kbd></dt><dd>Chisel</dd></div>
       <div><dt><kbd>Z</kbd></dt><dd>Put back the last cut</dd></div>

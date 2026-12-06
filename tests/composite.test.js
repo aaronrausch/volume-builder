@@ -1,7 +1,7 @@
 // Run with: node --test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { place, placeParts, compositeVolume, sizeLimits, isValid, findSpot, randomComposite, filledCells, visibleShares, clearView, MIN_VISIBLE, FACES, SLIDES } from '../js/composite.js';
+import { place, placeParts, compositeVolume, sizeLimits, isValid, findSpot, randomComposite, filledCells, visibleShares, clearView, otherSplit, MIN_VISIBLE, FACES, SLIDES } from '../js/composite.js';
 
 const A = { tag: 'A', at: [0, 0, 0], size: [4, 3, 2] }; // 4 long, 3 wide, 2 tall
 
@@ -100,4 +100,48 @@ test('randomComposite never hides a box, even big ones', () => {
   for (const range of [{ min: 2, max: 5 }, { min: 2, max: 12 }, { min: 13, max: 50 }]) {
     for (let i = 0; i < 30; i++) assert.ok(clearView(randomComposite(Math.random, range, 'any')));
   }
+});
+
+const sameCells = (a, b) => [...filledCells(a)].sort().join(' ') === [...filledCells(b)].sort().join(' ');
+
+test('otherSplit: an L split the other way, same cubes, same total', () => {
+  const ell = [{ size: [4, 3, 2] }, { size: [2, 3, 4], to: 0, face: 'right', slide: 'start', cut: false }];
+  const other = otherSplit(ell);
+  assert.equal(other.length, 2);
+  assert.ok(sameCells(ell, other));
+  assert.deepEqual(other.map((b) => b.size), [[6, 3, 2], [2, 3, 2]]); // the floor, then the block on top
+  assert.equal(other[1].face, 'top');
+  assert.equal(compositeVolume(placeParts(other)), compositeVolume(placeParts(ell)));
+});
+
+test('otherSplit: a cut-out becomes boxes added up', () => {
+  const notch = [{ size: [6, 4, 3] }, { size: [2, 4, 1], face: 'right', slide: 'start', cut: true }];
+  assert.ok(isValid(notch));
+  const other = otherSplit(notch);
+  assert.ok(other.every((b) => !b.cut) && other.length <= 3);
+  assert.ok(sameCells(notch, other));
+  assert.equal(compositeVolume(placeParts(other)), 6 * 4 * 3 - 2 * 4 * 1);
+});
+
+test('otherSplit: two boxes that make one box', () => {
+  const stack = [{ size: [4, 3, 2] }, { size: [4, 3, 2], to: 0, face: 'top', slide: 'start', cut: false }];
+  assert.deepEqual(otherSplit(stack).map((b) => b.size), [[4, 3, 4]]);
+});
+
+test('otherSplit: random shapes keep every cube, never overlap, three boxes at most', () => {
+  let found = 0;
+  for (const range of [{ min: 1, max: 6 }, { min: 2, max: 8 }]) {
+    for (let i = 0; i < 150; i++) {
+      const boxes = randomComposite(Math.random, range, 'any');
+      const other = otherSplit(boxes);
+      if (!other) continue;
+      found += 1;
+      assert.ok(other.length <= 3 && other.every((b) => !b.cut));
+      assert.ok(sameCells(boxes, other), JSON.stringify(boxes));
+      const parts = placeParts(other);
+      assert.equal(compositeVolume(parts), filledCells(boxes).size); // no overlaps
+      assert.equal(parts[0].at[1], 0); // A on the floor
+    }
+  }
+  assert.ok(found > 120, `another way for many shapes (${found} of 300)`);
 });

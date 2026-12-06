@@ -67,10 +67,15 @@ export function place(t, size, face, slide, cut = false) {
   }[face];
 }
 
-// Every box placed: A at the origin, then B and C in turn
+// Every box placed: A at the origin, then B and C in turn. A box with its
+// own place (at, from otherSplit) sits there, joined to box to on its face.
 export function placeParts(boxes) {
   const parts = [];
   boxes.forEach((box, i) => {
+    if (box.at) {
+      parts.push({ tag: TAGS[i], at: [...box.at], size: [...box.size], cut: false, to: i === 0 ? null : box.to, face: box.face });
+      return;
+    }
     if (i === 0) {
       parts.push({ tag: 'A', at: [0, 0, 0], size: [...box.size], cut: false, to: null });
       return;
@@ -274,4 +279,111 @@ export function filledCells(boxes) {
     for (let x = x0; x < x1; x++) for (let y = y0; y < y1; y++) for (let z = z0; z < z1; z++) cells.delete(`${x},${y},${z}`);
   }
   return cells;
+}
+
+// ---------- Another way to split it ----------
+
+const AXIS_FACES = [['left', 'right'], ['bottom', 'top'], ['back', 'front']];
+
+// Which earlier box a box leans on, and on which of its sides, so Split can
+// pull it away the right way: the one it shares the most face with.
+function joinOf(part, earlier) {
+  const e = extent(part);
+  let best = null;
+  earlier.forEach((q, j) => {
+    const f = extent(q);
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [0, 1, 2].filter((m) => m !== k);
+      const area = overlap1(e[a], f[a]) * overlap1(e[b], f[b]);
+      if (!area) continue;
+      const side = e[k][0] === f[k][1] ? 1 : e[k][1] === f[k][0] ? 0 : -1;
+      if (side < 0 || AXIS_FACES[k][side] === 'bottom') continue;
+      if (!best || area > best.area) best = { to: j, face: AXIS_FACES[k][side], area };
+    }
+  });
+  return best ?? { to: 0, face: 'right' };
+}
+
+const sameSplit = (a, b) => {
+  const keys = (parts) => parts.map((p) => `${p.at}|${p.size}`).sort().join(' ');
+  return keys(a) === keys(b);
+};
+
+// The same cubes as other boxes: at most maxBoxes boxes, all joined (a shape
+// with a cut-out becomes boxes added up), not the boxes it was made of.
+// Fewest boxes first, then ones the class can see. Each box is
+// { size, at, to, face } (see placeParts); null if there is no other way.
+// Every box's edges make a grid; each block of it is wholly filled or
+// empty, so boxes are grown block by block: from the lowest block not yet
+// used, as far as they go along one axis, then the next, then the last,
+// in every order. *(Added 2026-12-06.)*
+export function otherSplit(boxes, maxBoxes = 3) {
+  const parts = placeParts(boxes);
+  const lines = [0, 1, 2].map((k) => [...new Set(parts.flatMap((p) => extent(p)[k]))].sort((a, b) => a - b));
+  const n = lines.map((l) => l.length - 1);
+  const cells = filledCells(boxes);
+  const filled = (i, j, k) => cells.has(`${lines[0][i]},${lines[1][j]},${lines[2][k]}`);
+  const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  const seen = new Set();
+  const found = [];
+  for (const grow of orders) {
+    for (const scan of orders) {
+      const used = new Set();
+      const free = (b) => filled(...b) && !used.has(b.join());
+      const out = [];
+      let ok = true;
+      for (;;) {
+        // The first free block, lowest first (scan order: y, then the others)
+        let start = null;
+        const idx = [0, 0, 0];
+        const [s0, s1, s2] = [1, ...scan.filter((k) => k !== 1)];
+        for (idx[s0] = 0; idx[s0] < n[s0] && !start; idx[s0]++) {
+          for (idx[s1] = 0; idx[s1] < n[s1] && !start; idx[s1]++) {
+            for (idx[s2] = 0; idx[s2] < n[s2] && !start; idx[s2]++) if (free(idx)) start = [...idx];
+          }
+        }
+        if (!start) break;
+        if (out.length === maxBoxes) { ok = false; break; }
+        const lo = [...start];
+        const hi = start.map((v) => v + 1);
+        const allFree = (a, b) => {
+          for (let i = a[0]; i < b[0]; i++) for (let j = a[1]; j < b[1]; j++) for (let k = a[2]; k < b[2]; k++) if (!free([i, j, k])) return false;
+          return true;
+        };
+        for (const k of grow) {
+          for (;;) {
+            const a = [...lo];
+            const b = [...hi];
+            b[k] += 1;
+            a[k] = hi[k];
+            if (hi[k] < n[k] && allFree(a, b)) { hi[k] += 1; continue; }
+            const c = [...lo];
+            const d = [...hi];
+            c[k] -= 1;
+            d[k] = lo[k];
+            if (lo[k] > 0 && allFree(c, d)) { lo[k] -= 1; continue; }
+            break;
+          }
+        }
+        for (let i = lo[0]; i < hi[0]; i++) for (let j = lo[1]; j < hi[1]; j++) for (let k = lo[2]; k < hi[2]; k++) used.add(`${i},${j},${k}`);
+        const at = [0, 1, 2].map((k) => lines[k][lo[k]]);
+        const len = [0, 1, 2].map((k) => lines[k][hi[k]] - lines[k][lo[k]]);
+        out.push({ at, size: [len[0], len[2], len[1]] });
+      }
+      if (!ok || !out.length) continue;
+      // Lowest first, then biggest: A sits on the floor
+      out.sort((p, q) => p.at[1] - q.at[1] || vol(q.size) - vol(p.size));
+      const key = out.map((p) => `${p.at}|${p.size}`).join(' ');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!parts.some((p) => p.cut) && sameSplit(out, parts)) continue;
+      found.push(out);
+    }
+  }
+  if (!found.length) return null;
+  const withJoins = (out) => out.map((p, i) => (i === 0 ? { ...p } : { ...p, ...joinOf(p, out.slice(0, i)) }))
+    .map(({ area, ...p }) => p);
+  const ranked = found.map(withJoins).map((b) => ({ b, seen: clearView(b) }));
+  ranked.sort((p, q) => p.b.length - q.b.length || q.seen - p.seen);
+  return ranked[0].b;
 }

@@ -570,9 +570,9 @@ document.addEventListener('keydown', (event) => {
   } else if (key === ' ') {
     // Space always means Build, Reveal or Check, never "press the focused button"
     if (!event.repeat) modeKeys[' ']?.();
-  } else if ('lxhrtkzf'.includes(key) && key.length === 1 && !event.metaKey && !event.ctrlKey) {
+  } else if ('lxhrtkzfw'.includes(key) && key.length === 1 && !event.metaKey && !event.ctrlKey) {
     // L layers or Split, X hidden cubes, H hide, R random box or new problem,
-    // T timer, K chisel, Z undo a chisel cut, F flash (Solve)
+    // T timer, K chisel, Z undo a chisel cut, F flash (Solve), W another way (Composite)
     // (Shift+X locks the hidden cubes)
     if (!event.repeat && !(key === 't' && !settings.showTimer)) modeKeys[key === 'x' && event.shiftKey ? 'X' : key]?.();
   } else if (key === 'm') {

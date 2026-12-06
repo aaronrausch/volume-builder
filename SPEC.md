@@ -265,6 +265,7 @@ The mode tabs are Build, Solve, Find and Missing side. *(Renamed 2026-12-05 from
 - Sides are 1 to 100. If any side of any box is more than 12, every box is drawn as a solid, so they always match.
 - Box A uses the box colors, B the partner colors and C the third colors, each with a large A, B or C tag on the stage.
 - **Split / Join** (key L): B and C slide away from A along the side they join, or a cut-out lifts out of its notch, and back, in a smooth 0.5 s move. *(Changed 2026-12-05: in Build, Solve and Missing side alike. Reveal joins the shape first.)*
+- **Another way** *(added 2026-12-06, key W)*, in Composite Build and Solve: the same shape split into other boxes, at most three, all joined (a shape with a cut-out becomes boxes added up). The boxes ease to their new sizes, the A, B and C tags follow, and the working shows the new boxes with the same total: 4 × 3 × 2 + 2 × 3 × 4 = 48 becomes 6 × 3 × 2 + 2 × 3 × 2 = 48. Split, Build and Reveal work with the boxes on show. Changing the shape, or a new shape, goes back to the boxes it was made of. The button is greyed out when any other split would need four boxes or more (a small box on the middle of a top, say). In Solve it works before Reveal (the class finds the total a second way) or after (the other working shows at once). The search is `otherSplit` in `composite.js`: every box's edges make a grid, and boxes grow block by block in every order; fewest boxes first, then ones the class can see.
 - **Right column:** the question "What is the total volume?", then a Total card ("48 cubic units", with "24 + 24" or "72 − 12" under it), then one line per box with its chip. A build shows each line as its box lands, then fills the Total card.
 
 **Composite Build**
@@ -332,6 +333,7 @@ One cube always equals one cubic unit of the chosen kind. The setting applies to
 | P | Pause or play a running build or reveal |
 | H | Hide or show, in every mode: the volume and working (Build), the numbers (Solve), how many there are (Find), the answer (Missing side), the total (Composite Build) or the boxes' lines (Composite Solve) *(every mode by 2026-12-05)* |
 | L | Separate or join layers (Build); Split or Join (Composite, in Build, Solve and Missing side) |
+| W | Another way: the same composite shape split into other boxes (Composite Build and Solve) *(added 2026-12-06)* |
 | X | Hidden cubes on or off (Build) |
 | Shift+X | Lock the hidden cubes while the box turns (Build) *(added 2026-12-05)* |
 | K | Chisel on or off (Build) *(added 2026-12-05)* |

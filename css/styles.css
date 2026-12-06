@@ -633,6 +633,8 @@ html:not(.ready) .stage-canvas { opacity: 0; }
 .row { display: flex; gap: var(--gap); }
 .row > * { flex: 1 1 0; min-width: 0; }
 .row > .fixed { flex: none; }
+/* Three buttons in a row: a little less padding, so "Another way" fits */
+.row.tight > .btn { padding: 0 calc(10 * var(--u)); }
 .field { display: flex; flex-direction: column; gap: calc(9 * var(--u)); }
 .field-label {
   display: inline-flex;
