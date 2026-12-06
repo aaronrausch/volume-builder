@@ -122,6 +122,43 @@ export function upOnScreen([x, y]) {
   return { angle, level };
 }
 
+// The Level button's picture: a little model of the box's up, an arrow
+// standing on a round floor, seen the way the class sees the box. up is the
+// box's up in screen terms (x right, y up, z toward the class). Upright, the
+// arrow stands tall on a flat ellipse; tipped toward the class it shortens
+// over a rounder floor; seen from straight above it is a dot in a circle;
+// upside-down it hangs down. Returns SVG numbers for a 24 x 24 view box.
+// *(2026-12-06: the arrow used to only turn on screen, and since the drag
+// became a turntable the box never rolls, so it only ever flipped.)*
+export function levelGlyph([x, y, z], { size = 24, radius = 6.5, length = 14 } = {}) {
+  const c = size / 2;
+  const px = x * length;
+  const py = -y * length; // SVG y runs down
+  const bx = c - px / 2;
+  const by = c - py / 2;
+  const round = (v) => Math.round(v * 100) / 100;
+  const floor = {
+    cx: round(bx), cy: round(by), rx: radius, ry: round(Math.max(0.05, radius * Math.abs(z))),
+    rotate: round((Math.atan2(x, y) * 180) / Math.PI),
+  };
+  const long = Math.hypot(px, py);
+  if (long < 1.2) {
+    // Pointing straight at (or away from) the class: a dot
+    return { floor, arrow: `M${round(bx - 1)} ${round(by)}a1 1 0 1 0 2 0a1 1 0 1 0 -2 0` };
+  }
+  const tx = bx + px;
+  const ty = by + py;
+  const head = Math.min(4.2, long * 0.45);
+  const ux = -px / long;
+  const uy = -py / long;
+  const turn = (a) => [ux * Math.cos(a) - uy * Math.sin(a), ux * Math.sin(a) + uy * Math.cos(a)];
+  const [ax, ay] = turn(0.79);
+  const [cx2, cy2] = turn(-0.79);
+  const arrow = `M${round(bx)} ${round(by)}L${round(tx)} ${round(ty)}`
+    + `M${round(tx + ax * head)} ${round(ty + ay * head)}L${round(tx)} ${round(ty)}L${round(tx + cx2 * head)} ${round(ty + cy2 * head)}`;
+  return { floor, arrow };
+}
+
 // 1000000 -> "1,000,000"
 export function formatNumber(n) {
   const sign = n < 0 ? '-' : '';

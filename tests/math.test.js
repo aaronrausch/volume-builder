@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   volume, hiddenCount, renderStyle, boxesWithVolume, sameBox, randomBox,
   missingSide, gridStep, formatNumber, parseSide, sideLabel, volumeLabel, buildTimeline,
-  growTimeline, skipCount, boxText, levelView, upOnScreen, randomBuildSide, randomBuildBox
+  growTimeline, skipCount, boxText, levelView, upOnScreen, levelGlyph, randomBuildSide, randomBuildBox
 } from '../js/math.js';
 import { UNITS, CUBE_LIMIT, MAX_SIDE, BUILD } from '../js/config.js';
 
@@ -258,4 +258,24 @@ test('randomBuildSide is mostly 1 to 10, sometimes 11 to 20, rarely more', () =>
   assert.equal(min, 1);
   assert.ok(max <= 100 && max > 60);
   assert.ok(randomBuildBox(random).every((s) => Number.isInteger(s) && s >= 1 && s <= 100));
+});
+
+test('levelGlyph: the arrow tips and shortens with the box, and stays in the button', () => {
+  const tip = (g) => g.arrow.match(/L(-?[\d.]+) (-?[\d.]+)/).slice(1).map(Number);
+  const upright = levelGlyph([0, 1, 0]);
+  assert.deepEqual(tip(upright), [12, 5]);                 // straight up, full length
+  assert.equal(upright.floor.ry, 0.05);                     // the floor seen edge on
+  const start = levelGlyph([0, 0.88, 0.47]);
+  assert.ok(tip(start)[1] > 5 && tip(start)[1] < 12);       // up, a little shorter
+  assert.ok(start.floor.ry > 2.5 && start.floor.ry < 3.5);    // the floor seen from above
+  const over = levelGlyph([0, -0.76, 0.65]);
+  assert.ok(tip(over)[1] > 12);                             // upside-down: it hangs down
+  assert.ok(levelGlyph([0, 0.02, 1]).arrow.includes('a1 1')); // from straight above: a dot
+  assert.equal(levelGlyph([0, 0.02, 1]).floor.ry, 6.5);      // in a full circle
+  for (const up of [[0, 1, 0], [0, 0.88, 0.47], [0, -1, 0], [0, -0.76, 0.65], [0.7, 0.7, 0.1]]) {
+    const g = levelGlyph(up);
+    const nums = g.arrow.match(/-?[\d.]+/g).map(Number);
+    assert.ok(nums.every((n) => n >= 0 && n <= 24), `inside the button: ${g.arrow}`);
+    assert.ok(g.floor.cy - g.floor.ry >= 0 && g.floor.cy + g.floor.ry <= 24);
+  }
 });

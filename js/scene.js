@@ -344,12 +344,12 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     refit(true, orient(theta, phi));
   }
 
-  // Which way is up on screen, for the Level button: { angle, level }
+  // Which way is up on screen, for the Level button: { angle, level, up }
   const upCam = new THREE.Vector3();
   const qInv = new THREE.Quaternion();
   function orientation() {
     upCam.copy(Y).applyQuaternion(qInv.copy(view.q).invert());
-    return upOnScreen(upCam.toArray());
+    return { ...upOnScreen(upCam.toArray()), up: upCam.toArray() };
   }
   // ---------- Hidden cubes, from wherever the viewer is ----------
   // Which way the viewer looks from along x, y and z: 1, −1, or 0 when that
@@ -441,7 +441,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   let lastOrient = '';
   function reportOrientation() {
     const o = orientation();
-    const key = `${o.angle.toFixed(3)} ${o.level}`;
+    const key = `${o.up.map((v) => v.toFixed(3)).join(' ')} ${o.level}`;
     if (key === lastOrient) return;
     lastOrient = key;
     onOrient(o);

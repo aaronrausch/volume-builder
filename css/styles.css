@@ -1100,9 +1100,10 @@ body[data-mode="predict"] .timer { opacity: 1; visibility: visible; transition-d
 #pause.is-paused .play { opacity: 1; }
 #pause:disabled { cursor: default; }
 
-/* Level: the arrow points the way the box's top faces. Off its feet, it lights up. */
+/* Level: a little model of the box's up, an arrow on a round floor, that tips
+   with the box (drawn in main.js, so no transition). Upside-down, it lights up. */
 #level { transition: background-color var(--t-ui) var(--ease), color var(--t-small) var(--ease), border-color var(--t-small) var(--ease), transform var(--t-ui) var(--ease); }
-#level .level-glyph { transform-origin: 12px 12px; transform-box: view-box; transition: transform var(--t-small) var(--ease); }
+#level .level-floor { stroke-width: 1.6; opacity: 0.7; }
 /* Lit exactly when the arrow points down: the box is upside-down */
 #level.is-tilted { color: var(--cue); border-color: var(--cue); }
 

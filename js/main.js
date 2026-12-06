@@ -7,6 +7,7 @@ import {
 } from './config.js';
 import { renderSides, initSegmented, isTyping, fitWidth, FIT_LINES, h } from './ui.js';
 import { createStage } from './scene.js';
+import { levelGlyph } from './math.js';
 import { cssColors, swatch, backgroundCss, BLOCK_STYLES } from './shading.js';
 import { blockTile, BLOCK_NAMES } from './block-tiles.js';
 import { createBuildMode } from './modes/build.js';
@@ -352,18 +353,20 @@ stage.onPlay(({ running, paused }) => {
 });
 pauseBtn.addEventListener('click', () => stage.pause());
 
-// Level: its arrow always points the way the box's top faces on screen, and
-// it lights up once the box is turned off its feet. A click stands it upright.
+// Level: a little model of the box's up (an arrow standing on a round floor)
+// that tips and turns with the box, and lights up once the box is
+// upside-down. A click stands it upright.
 const levelBtn = document.getElementById('level');
-const levelGlyph = levelBtn.querySelector('.level-glyph');
-let glyphAngle = 0;
-stage.onOrient(({ angle, level }) => {
-  // The arrow turns the short way round, never a whole extra spin
-  let a = angle;
-  while (a - glyphAngle > Math.PI) a -= 2 * Math.PI;
-  while (a - glyphAngle < -Math.PI) a += 2 * Math.PI;
-  glyphAngle = a;
-  levelGlyph.style.transform = `rotate(${a}rad)`;
+const levelFloor = levelBtn.querySelector('.level-floor');
+const levelArrow = levelBtn.querySelector('.level-arrow');
+stage.onOrient(({ up, level }) => {
+  const { floor, arrow } = levelGlyph(up);
+  levelFloor.setAttribute('cx', floor.cx);
+  levelFloor.setAttribute('cy', floor.cy);
+  levelFloor.setAttribute('rx', floor.rx);
+  levelFloor.setAttribute('ry', floor.ry);
+  levelFloor.setAttribute('transform', `rotate(${floor.rotate} ${floor.cx} ${floor.cy})`);
+  levelArrow.setAttribute('d', arrow);
   levelBtn.classList.toggle('is-tilted', !level);
 });
 levelBtn.addEventListener('click', () => stage.level());
