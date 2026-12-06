@@ -141,7 +141,7 @@ The app chooses how to draw the box:
 | Style | Looks like |
 |---|---|
 | Smooth | The plain colored cubes above (the default) |
-| Snap | Classroom snap cubes in the box colors: a round stud on top, a small hole in each other face, a raised rim round each side. *(Changed 2026-12-05:)* the stud is real 3D shape, so it stands up past the box's outline and between separated layers, and the holes and rims have depth that shifts as the box turns, with the hole floors in shadow |
+| Snap | Classroom snap cubes in the box colors: a round stud on top, a small hole in each other face, a raised rim round each side. *(Changed 2026-12-05:)* the stud is real 3D shape, so it stands up past the box's outline and between separated layers, and the holes and rims have depth that shifts as the box turns, with the hole floors in shadow. *(Fixed 2026-12-06: the solid's studs looked sunk in, like dishes. The solid now draws each stud standing up too, by following the view in the shader, so it matches the cubes.)* |
 | Mixed | Snap cubes in a random mix of ten classroom colors (red, orange, yellow, green, light blue, blue, purple, pink, brown, white), the same mix every time for the same box |
 | Worn | Mixed snap cubes after years in a tub: faded colors, rubbed edges, a few scuffs and fine scratches |
 | Pixel | A blocky pixel-art look of the app's own: eight pixels a side in stepped shades of the box colors, with a beveled ring of pixels round each face. No grass, dirt or other textures from any game |

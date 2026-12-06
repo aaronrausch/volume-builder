@@ -292,6 +292,35 @@ export const BLOCK_GLSL = /* glsl */ `
     return faceLight(wall.x * T + wall.y * B) / base * mix(0.9, 0.55, t / DEEP); // its walls
   }
 
+  // The solid's studs, raised the same as the cubes' real ones (cubes.js).
+  // A pixel follows the view back up from the face: it sees the stud's top,
+  // its side, or the face round it with the stud's shadow.
+  const float STUD_R = 0.24;
+  const float STUD_H = 0.11;
+  float raisedStud(vec2 q, vec2 k, vec3 T, vec3 B, vec2 light) {
+    vec2 p = q - k * STUD_H;
+    float rp = length(p);
+    if (rp < STUD_R) {
+      // Its top, a little lighter, rounded off at the edge
+      float edge = smoothstep(STUD_R - 0.05, STUD_R, rp);
+      return 1.05 * mix(1.0, 0.9 + 0.15 * dot(p / max(rp, 1e-3), light), edge);
+    }
+    float a = dot(k, k);
+    if (a > 1e-6) {
+      float b = dot(q, k);
+      float disc = b * b - a * (dot(q, q) - STUD_R * STUD_R);
+      if (disc >= 0.0) {
+        float t = (b + sqrt(disc)) / a; // the height where the view meets its side
+        if (t > 0.0 && t < STUD_H) {
+          vec2 side = normalize(q - k * t);
+          return faceLight(side.x * T + side.y * B) / faceLight(vec3(0.0, 1.0, 0.0)) * mix(0.82, 1.0, t / STUD_H);
+        }
+      }
+    }
+    float shadow = 1.0 - smoothstep(STUD_R - 0.02, STUD_R + 0.07, length(q + light * 0.06));
+    return 1.0 - 0.2 * shadow;
+  }
+
   // A tub of classroom snap cubes
   vec3 snapColor(float h) {
     float i = floor(h * 10.0);
@@ -363,18 +392,23 @@ export const BLOCK_GLSL = /* glsl */ `
       vec2 light = normalize(vec2(-0.6, 0.8));
       float r = length(q);
       vec3 o = col;
-      if (n.y > 0.5) {
-        // The stud: a real shape on the cubes, so here just its shadow; the
-        // solid paints one
+      if (n.y > 0.5 && uRealStud > 0.5) {
+        // The cubes' stud is a real shape, so here just its shadow
         float R = 0.25;
-        float stud = uRealStud > 0.5 ? 0.0 : 1.0 - smoothstep(R - w, R + w, r);
-        float shadow = (1.0 - smoothstep(R - w, R + 0.05, length(q + light * 0.06))) * (1.0 - stud);
-        if (uRealStud > 0.5) shadow *= step(R * 0.96, r);
+        float shadow = (1.0 - smoothstep(R - w, R + 0.05, length(q + light * 0.06))) * step(R * 0.96, r);
         o *= 1.0 - 0.2 * shadow;
-        float rim = smoothstep(R - 0.07, R - 0.02, r) * stud;
-        float lit = dot(q / max(r, 1e-3), light);
-        o = mix(o, o * (1.06 + 0.06 * dot(q, light) / R), stud);
-        o = mix(o, o * (1.0 + 0.38 * lit), rim);
+      } else if (n.y > 0.5) {
+        // The solid's stud, raised by following the view (four looks a
+        // pixel). Its top never leaves its own square, even seen low.
+        vec3 T;
+        vec3 B;
+        faceAxes(n, T, B);
+        vec3 V = viewDir();
+        vec2 k = vec2(dot(V, T), dot(V, B)) / max(-dot(V, n), 0.08);
+        k *= min(1.0, 0.2 / max(length(k) * STUD_H, 1e-4));
+        float sh = raisedStud(q + dx + dy, k, T, B, light) + raisedStud(q + dx - dy, k, T, B, light)
+                 + raisedStud(q - dx + dy, k, T, B, light) + raisedStud(q - dx - dy, k, T, B, light);
+        o *= sh * 0.25;
       } else {
         // The rim, panel and hole, followed into the face. Four looks a
         // pixel, so the walls' edges stay smooth.
