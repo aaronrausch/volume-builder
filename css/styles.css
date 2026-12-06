@@ -984,7 +984,7 @@ html:not(.ready) .stage-canvas { opacity: 0; }
   white-space: nowrap;
 }
 .dim { color: var(--side, var(--text)); }
-.dim-line { stroke: currentColor; stroke-opacity: 0.6; stroke-width: max(1px, calc(1.5 * var(--u))); fill: none; }
+.dim-line { stroke: currentColor; stroke-opacity: 0.6; stroke-linecap: round; stroke-width: max(1px, calc(1.5 * var(--u))); fill: none; }
 /* Settings: thinner or thicker label lines */
 :root[data-label-lines="thin"] .dim-line { stroke-width: max(1px, calc(1 * var(--u))); stroke-opacity: 0.5; }
 :root[data-label-lines="thick"] .dim-line { stroke-width: max(2px, calc(3.5 * var(--u))); stroke-opacity: 0.8; }

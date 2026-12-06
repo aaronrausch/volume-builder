@@ -1393,12 +1393,18 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
         const away = n[0] * (mid[0] - center[0]) + n[1] * (mid[1] - center[1]);
         if (Math.abs(away) > 2 * u) d.out = Math.sign(away);
         n = [n[0] * d.out, n[1] * d.out];
-        // The line stands off the box along one of the box's own sides, and
-        // its end ticks run that way too, so line, ticks and edge lie in one
-        // plane, like a drawing: length and width lines out across the floor,
-        // the height line along whichever floor side shows best. Where that
-        // side points at the viewer (Front, Side), it eases back to square
-        // on, so the line never folds onto its edge.
+        // The line runs beside its edge, a fixed distance straight out, and
+        // stops short of both corners, so two lines never meet at a corner
+        // and nothing reaches far from the box. *(Changed 2026-12-06: the line
+        // spanned the whole edge and stood off along the floor, which pushed
+        // it far out in low views.)*
+        const gap = Math.min(Math.max(len * 0.1, 10 * u), 26 * u);
+        const along = len > 1e-3 ? [(b[0] - a[0]) / len, (b[1] - a[1]) / len] : [0, 0];
+        const A = [a[0] + n[0] * off + along[0] * gap, a[1] + n[1] * off + along[1] * gap];
+        const B = [b[0] + n[0] * off - along[0] * gap, b[1] + n[1] * off - along[1] * gap];
+        // End ticks: square to the line, except near the usual views, where
+        // one of the box's own floor sides runs nearly square to it; there the
+        // ticks follow that side, like a drawing on the box.
         const [sa, sb] = d.shown;
         const axes = [[[0, 0, sb]], [[sa, 0, 0]], [[sa, 0, 0], [0, 0, sb]]][i];
         const fit = axes.map((dir) => {
@@ -1407,14 +1413,11 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
           const lv = Math.hypot(v[0], v[1]);
           return lv > 1e-6 ? { v: [v[0] / lv, v[1] / lv], cos: (v[0] * n[0] + v[1] * n[1]) / lv } : { v: n, cos: 0 };
         }).reduce((best, c) => (c.cos > best.cos ? c : best));
-        const k = smoothstep(0.3, 0.55, fit.cos);
+        const k = smoothstep(0.78, 0.86, fit.cos);
         let t = [n[0] + (fit.v[0] - n[0]) * k, n[1] + (fit.v[1] - n[1]) * k];
         const lt = Math.hypot(t[0], t[1]) || 1;
         t = [t[0] / lt, t[1] / lt];
-        const out = off / Math.max(t[0] * n[0] + t[1] * n[1], 0.3); // 'off' straight out from the edge
-        const A = [a[0] + t[0] * out, a[1] + t[1] * out];
-        const B = [b[0] + t[0] * out, b[1] + t[1] * out];
-        const tick = 8 * u;
+        const tick = 7 * u;
         d.line.setAttribute('points', `${fmt(A)} ${fmt(B)}`);
         d.t1.setAttribute('points', `${fmt([A[0] - t[0] * tick, A[1] - t[1] * tick])} ${fmt([A[0] + t[0] * tick, A[1] + t[1] * tick])}`);
         d.t2.setAttribute('points', `${fmt([B[0] - t[0] * tick, B[1] - t[1] * tick])} ${fmt([B[0] + t[0] * tick, B[1] + t[1] * tick])}`);
