@@ -91,6 +91,7 @@ const fragmentShader = /* glsl */ `
   uniform float uAlpha;
   uniform float uGhost;
   uniform float uPass;
+  uniform float uDepthOnly; // 1 for a depth-only pass: no color worked out
   varying vec2 vUv;
   varying vec3 vNormal;
   varying float vY;
@@ -107,17 +108,21 @@ const fragmentShader = /* glsl */ `
   ${BLOCK_GLSL}
 
   void main() {
+    if (uDepthOnly > 0.5) {
+      gl_FragColor = vec4(0.0);
+      return;
+    }
     vec3 cell = floor(vCell + 0.5);
     vec2 fu = fwidth(vUv);
     float px = 1.0 / max(max(fu.x, fu.y), 1e-4); // screen pixels across one cube
     // With bands, every face of a cube (its bottom too) takes its layer's color
-    vec3 own = faceColor(uColors, vNormal, heightT(vY, uTop, uBands));
+    vec3 own = faceColor(vNormal, heightT(vY, uTop, uBands));
     if (uBands > 0.5) {
-      own = faceColor(uColors, vNormal, heightT(vMid, uBandTop.x, uBands));
-      if (uBandMix < 0.999) own = mix(faceColor(uColors, vNormal, heightT(vMidOld, uBandTop.y, uBands)), own, uBandMix);
+      own = faceColor(vNormal, heightT(vMid, uBandTop.x, uBands));
+      if (uBandMix < 0.999) own = mix(faceColor(vNormal, heightT(vMidOld, uBandTop.y, uBands)), own, uBandMix);
     }
     own = blockBase(own, vNormal, cell);
-    vec3 face = mix(own, faceColor(uAccent, vNormal, heightT(vY, uTop, 0.0)), vAccent);
+    vec3 face = mix(own, faceColorAccent(vNormal, heightT(vY, uTop, 0.0)), vAccent);
     vec3 edge = mix(uColors[${EDGE}], uAccent[${EDGE}], vAccent);
     if (uPass < 1.5) edge = blockEdge(edge, face); // ghosts keep their light edges
     float e;
@@ -299,6 +304,7 @@ export class CubeBox {
         uEdgePx: { value: 1 },
         uEdgeAlpha: { value: 0.8 },
         uAlpha: { value: 1 },
+        uDepthOnly: { value: 0 },
         uBlock: { value: 0 },
         uNatural: { value: 1 },
         uRealStud: { value: 1 },
@@ -514,14 +520,17 @@ export class CubeBox {
   //   'normal'  every cube, opaque
   //   'solid'   the cubes that stay solid (all, or only hidden ones while ghosting)
   //   'ghost-depth', 'ghost'  the see-through cubes: depth first, then blended color
-  //   'depth', 'add'  the crossfade to the solid (depth only, then added color)
+  //   'depth', 'add'  the crossfade to the solid (depth only, then added color);
+  //            'depth' also goes first in a plain pass, and 'solid-depth' before
+  //            'solid', so a costly cube style is worked out once a pixel
   setPass(pass, alpha = 1) {
     const m = this.material;
     const u = m.uniforms;
-    m.colorWrite = pass !== 'depth' && pass !== 'ghost-depth';
+    const depthOnly = pass === 'depth' || pass === 'ghost-depth' || pass === 'solid-depth';
+    m.colorWrite = !depthOnly;
     m.depthWrite = pass !== 'add' && pass !== 'ghost';
     m.depthFunc = THREE.LessEqualDepth;
-    u.uPass.value = pass === 'solid' ? 1 : pass === 'ghost' || pass === 'ghost-depth' ? 2 : 0;
+    u.uPass.value = pass === 'solid' || pass === 'solid-depth' ? 1 : pass === 'ghost' || pass === 'ghost-depth' ? 2 : 0;
     m.blending = THREE.NoBlending;
     if (pass === 'add' || pass === 'ghost') {
       m.blending = THREE.CustomBlending;
@@ -532,6 +541,7 @@ export class CubeBox {
       m.blendDstAlpha = pass === 'add' ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
     }
     u.uAlpha.value = alpha;
+    u.uDepthOnly.value = depthOnly ? 1 : 0;
   }
 
   dispose() {

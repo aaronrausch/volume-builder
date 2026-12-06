@@ -130,25 +130,34 @@ export function swatch(theme, palette) {
   return `linear-gradient(135deg, ${set.top[set.top.length - 1]}, ${set.front[1]} 50%, ${set.side[0]})`;
 }
 
-// GLSL: the face color from its normal and its height in the shape.
-export const FACE_GLSL = /* glsl */ `
-  const int STOPS = ${STOPS};
-
-  vec3 ramp(vec3 c[${3 * STOPS + 1}], int first, float t) {
+// The face color for one of the color uniforms (uColors or uAccent), read
+// straight from the uniform. *(Changed 2026-12-06: these took the color list
+// as an argument, and on a Mac, where WebGL runs on Metal, that copied all 37
+// colors for every pixel. Zoomed in until the box filled a Retina screen, the
+// app fell to 20 frames a second.)*
+const faceFns = (name, list) => /* glsl */ `
+  vec3 ramp${name}(int first, float t) {
     float x = clamp(t, 0.0, 1.0) * float(STOPS - 1);
     int i = int(min(floor(x), float(STOPS - 2)));
-    return mix(c[first + i], c[first + i + 1], x - float(i));
+    return mix(${list}[first + i], ${list}[first + i + 1], x - float(i));
   }
 
   // Top, front or side; a surface between front and side (a snap cube's
   // round stud) blends the two
-  vec3 faceColor(vec3 c[${3 * STOPS + 1}], vec3 n, float t) {
+  vec3 faceColor${name}(vec3 n, float t) {
     vec3 a = abs(n);
-    if (a.y > 0.5) return ramp(c, 0, t);
-    if (a.z > 0.999) return ramp(c, STOPS, t);
-    if (a.x > 0.999) return ramp(c, 2 * STOPS, t);
-    return mix(ramp(c, 2 * STOPS, t), ramp(c, STOPS, t), a.z / max(a.x + a.z, 1e-4));
-  }
+    if (a.y > 0.5) return ramp${name}(0, t);
+    if (a.z > 0.999) return ramp${name}(STOPS, t);
+    if (a.x > 0.999) return ramp${name}(2 * STOPS, t);
+    return mix(ramp${name}(2 * STOPS, t), ramp${name}(STOPS, t), a.z / max(a.x + a.z, 1e-4));
+  }`;
+
+// GLSL: the face color from its normal and its height in the shape.
+export const FACE_GLSL = /* glsl */ `
+  const int STOPS = ${STOPS};
+
+  ${faceFns('', 'uColors')}
+  ${faceFns('Accent', 'uAccent')}
 
   // How far up the shape a point is, 0 at the floor and 1 at the top. With
   // bands, a whole layer takes one color, the colors stretched over the

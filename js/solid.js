@@ -136,10 +136,10 @@ const fragmentShader = /* glsl */ `
     vec2 gy = dFdy(c);
     vec2 across = sqrt(gx * gx + gy * gy); // true spacing on slanted faces
 
-    vec3 own = faceColor(uColors, vNormal, heightT(vY, uTop, uBands));
+    vec3 own = faceColor(vNormal, heightT(vY, uTop, uBands));
     if (uBands > 0.5) {
-      own = faceColor(uColors, vNormal, heightT(vBand, uBandTop.x, uBands));
-      if (uBandMix < 0.999) own = mix(faceColor(uColors, vNormal, heightT(vBandOld, uBandTop.y, uBands)), own, uBandMix);
+      own = faceColor(vNormal, heightT(vBand, uBandTop.x, uBands));
+      if (uBandMix < 0.999) own = mix(faceColor(vNormal, heightT(vBandOld, uBandTop.y, uBands)), own, uBandMix);
     }
     // Block styles, one unit cell at a time: the cell behind this point of
     // the face (in front of it, for a notch's walls), the point inside it,
@@ -156,7 +156,7 @@ const fragmentShader = /* glsl */ `
     vec3 seen = uWall > 0.5 ? -vNormal : vNormal; // a notch's walls are seen from inside
     own = blockBase(own, seen, cell);
 
-    vec3 col = mix(own, faceColor(uAccent, vNormal, heightT(vY, uTop, 0.0)), uAccentMix);
+    vec3 col = mix(own, faceColorAccent(vNormal, heightT(vY, uTop, 0.0)), uAccentMix);
     vec3 edge = mix(uColors[${EDGE}], uAccent[${EDGE}], uAccentMix);
     vec3 sideLo = mix(uColors[${SIDE_LO}], uAccent[${SIDE_LO}], uAccentMix);
     if (uGhostPass < 0.5 && uBlock > 0.5 && uBlock < 5.5) {

@@ -154,7 +154,7 @@ The app chooses how to draw the box:
 - *(Softened 2026-12-05, after the teacher found every style "too loud":)* Mixed colors are a little paler and grayer, Worn has fewer and fainter scuffs and scratches, Pixel's bevel and shades are gentler, Wood's rings are lighter, and the patterns are quieter. The pictures in Settings match.
 - Fine detail fades out when a cube is small on screen (under about 12 to 30 px across, by detail), so nothing shimmers on a big box or at a steep angle.
 
-**Performance:** in cube mode, the largest box is 12 × 12 × 12 = 1,728 cubes. Use `InstancedMesh` or merged geometry, never 1,728 separate meshes. The solid is a single box with a grid, so it costs almost nothing at any size.
+**Performance:** in cube mode, the largest box is 12 × 12 × 12 = 1,728 cubes. Use `InstancedMesh` or merged geometry, never 1,728 separate meshes. The solid is a single box with a grid, so it costs almost nothing at any size. *(Fixed 2026-12-06: zoomed in far enough that the box filled the screen, a Retina Mac dropped to about 20 fps in every style. Each pixel copied the box's whole color list before shading, which is slow on the Mac's graphics. Now each pixel reads its colors straight from the list, and the cubes are drawn twice, first only their depth, so the costly styles shade each pixel once. Zoomed in on 4 × 3 × 3, 12 × 12 × 12 and the 20 × 20 × 20 solid, in every style and with Hidden cubes: 16.7 ms a frame.)*
 
 ### 3.3 Build animation
 

@@ -1171,6 +1171,13 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
         for (const item of live) item.cubes.setPass('add', 1 - m);
         renderer.render(sceneCubes, camera);
       } else {
+        // Many cube faces lie behind one another on screen, a dozen or more
+        // where the view runs through a big box. So the nearest faces go down
+        // first, depth only, and then each pixel's color is worked out just
+        // once. (Zoomed in at Retina size, the app fell to 20 frames a second
+        // without this.)
+        for (const item of live) item.cubes.setPass('depth');
+        renderer.render(sceneCubes, camera);
         for (const item of live) item.cubes.setPass('normal');
         renderer.render(sceneCubes, camera);
       }
@@ -1184,7 +1191,8 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   }
 
   function drawGhostCubes(live) {
-    for (const pass of ['solid', 'ghost-depth', 'ghost']) {
+    // Depth first for the hidden cubes too (see draw)
+    for (const pass of ['solid-depth', 'solid', 'ghost-depth', 'ghost']) {
       for (const item of live) item.cubes.setPass(pass);
       renderer.render(sceneCubes, camera);
     }
