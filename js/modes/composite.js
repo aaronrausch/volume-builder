@@ -14,6 +14,7 @@ import { h, readSides, createReadout, initSegmented, plural, prompt, workRow, ca
 import { placeParts, compositeVolume, sizeLimits, isValid, findSpot, randomComposite, otherSplit, TAGS } from '../composite.js';
 import * as sound from '../sound.js';
 import { createFlash } from '../flash.js';
+import { flashControls } from './flash.js';
 
 const IDS = ['main', 'b', 'c'];
 const COLORS = ['normal', 'highlight', 'third'];
@@ -581,11 +582,7 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
   let lastHide = 'all';
   const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'none', (value) => setHide(value));
   timer.addControls(controls);
-  // Flash: the shape shows for a moment, then hides; after a Reveal it starts over
   let revealed = false;
-  const flash = createFlash(controls.querySelector('[data-action="flash"]'), {
-    onShow: () => { if (revealed) cover(); },
-  });
   const lines = createCompositeLines(out, getUnits, { ask: 'What is the total volume?' });
   let dealt = getDifficulty(); // the difficulty this shape was dealt at
   let boxes = randomComposite(Math.random, DIFFICULTY[dealt], 'any');
@@ -641,7 +638,6 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
     if (!active) return;
     stopRun();
     timer.stop();
-    flash.clear();
     revealed = true;
     if (split) setSplit(false);
     const now = shown();
@@ -689,15 +685,151 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
     leave() {
       stopRun();
       timer.stop();
-      flash.clear();
       active = false;
       cover();
     },
     onSides() {},
     onDifficulty: newShape,
-    keys: { ' ': reveal, r: newShape, h: toggleHide, l: () => active && setSplit(!split), t: () => timer.toggle(), f: () => active && flash.show(),
+    keys: { ' ': reveal, r: newShape, h: toggleHide, l: () => active && setSplit(!split), t: () => timer.toggle(),
       w: () => active && !otherBtn.disabled && other.toggle(boxes) },
     stopTimer: () => timer.stop(),
+    setUnits: lines.setUnits,
+  };
+}
+
+// ---------- Flash ----------
+
+// Flash mode with Composite on: the shape is hidden from the start; Flash
+// shows it for the chosen time, Show and Hide keep it up. While it is a
+// picture to count from, every box is in A's colors with no tags and no
+// cut-out ghosts, so the class decides for itself how to split it. Reveal
+// builds it in its boxes' colors with the working; then Split and Another
+// way show other ways to see it. *(Added 2026-12-06.)*
+export function createCompositeFlash({ stage, controls, out, getSpeed, getUnits, getDifficulty, getSeconds, setSeconds }) {
+  const time = flashControls(controls, { getSeconds, setSeconds });
+  const kindSeg = initSegmented(controls.querySelector('[data-seg="kind"]'), 'any', () => newShape());
+  const splitBtn = controls.querySelector('[data-toggle="split"]');
+  const otherBtn = controls.querySelector('[data-toggle="other"]');
+  const lines = createCompositeLines(out, getUnits, { ask: 'How many cubes?' });
+  let dealt = getDifficulty();
+  let boxes = randomComposite(Math.random, DIFFICULTY[dealt], 'any');
+  let revealed = false;
+  let split = false;
+  let run = null;
+  let active = false;
+  const other = createOtherWay(otherBtn, () => {
+    if (!revealed) return;
+    stopRun();
+    if (active) stage.setShapes(stageShapes(shown(), { split }));
+    lines.showAll(shown(), true);
+  });
+  const shown = () => other.boxes ?? boxes;
+
+  const cover = createFlash({
+    flashBtn: controls.querySelector('[data-action="flash"]'),
+    showBtn: controls.querySelector('[data-action="show"]'),
+    getMs: time.ms,
+    onFlash: () => { if (revealed) reset(); },
+  });
+
+  // One shape in one color: no tags, no ghosts of the cut-outs
+  const picture = () => stageShapes(boxes).filter((s) => !s.cut).map((s) => ({ ...s, colors: 'normal', tag: null }));
+
+  function stopRun() {
+    run?.cancel();
+    run = null;
+  }
+
+  // Split and Another way wait for Reveal: the class splits it first
+  function setRevealed(on) {
+    revealed = on;
+    splitBtn.disabled = !on;
+    if (!on) {
+      split = false;
+      splitBtn.setAttribute('aria-pressed', 'false');
+      splitBtn.textContent = 'Split';
+      other.reset(boxes);
+    }
+    otherBtn.disabled = !on || !otherSplit(boxes);
+  }
+
+  function reset() {
+    stopRun();
+    setRevealed(false);
+    lines.setHide('all', boxes);
+    lines.cover(boxes);
+    if (active) stage.setShapes(picture());
+  }
+
+  function newShape() {
+    if (!active) return;
+    const before = JSON.stringify(boxes);
+    dealt = getDifficulty();
+    for (let i = 0; i < 10; i++) {
+      boxes = randomComposite(Math.random, DIFFICULTY[dealt], kindSeg.value);
+      if (JSON.stringify(boxes) !== before) break;
+    }
+    cover.hide(true);
+    reset();
+  }
+
+  function reveal() {
+    if (!active) return;
+    stopRun();
+    cover.show();
+    setRevealed(true);
+    if (split) setSplit(false);
+    const now = shown();
+    lines.setHide('none', now);
+    lines.start(now);
+    run = runBuild({
+      stage,
+      boxes: now,
+      speed: getSpeed(),
+      onPart: (i) => lines.part(i),
+      onDone: (cancelled) => {
+        run = null;
+        if (cancelled) lines.showAll(now, true);
+        else lines.end(now, () => { if (!reducedMotion()) sound.chime(); });
+      },
+    });
+  }
+
+  function setSplit(on) {
+    if (!revealed) return;
+    split = on;
+    splitBtn.setAttribute('aria-pressed', String(split));
+    splitBtn.textContent = split ? 'Join' : 'Split';
+    if (active && !run) stage.setShapes(stageShapes(shown(), { split }));
+  }
+
+  controls.querySelector('[data-action="random"]').addEventListener('click', newShape);
+  controls.querySelector('[data-action="reveal"]').addEventListener('click', reveal);
+  splitBtn.addEventListener('click', () => setSplit(!split));
+  otherBtn.addEventListener('click', () => other.toggle(boxes));
+  reset();
+
+  return {
+    enter() {
+      active = true;
+      time.sync();
+      cover.hide(true);
+      if (dealt !== getDifficulty()) newShape();
+      else reset();
+      requestAnimationFrame(lines.fit);
+    },
+    leave() {
+      stopRun();
+      cover.clear();
+      active = false;
+    },
+    onSides() {},
+    onDifficulty: newShape,
+    syncTime: time.sync,
+    keys: {
+      ' ': () => active && cover.flash(), h: () => active && cover.toggle(), r: newShape, a: reveal,
+      l: () => active && setSplit(!split), w: () => active && !otherBtn.disabled && other.toggle(boxes),
+    },
     setUnits: lines.setUnits,
   };
 }

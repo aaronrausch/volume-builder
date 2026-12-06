@@ -38,7 +38,7 @@ export const BUILD = {
 export const SPEEDS = { slow: 2, normal: 1, fast: 0.4 }; // multiplies every build time
 
 // Modes
-export const MODES = ['build', 'predict', 'hunt', 'missing']; // keys 1 to 4; Composite is a toggle (J)
+export const MODES = ['build', 'predict', 'hunt', 'missing', 'flash']; // keys 1 to 5; Composite is a toggle (J)
 export const DEFAULTS = {
   build: [4, 3, 3],
   huntTarget: 24,
@@ -49,7 +49,7 @@ export const DEFAULTS = {
 export const HUNT_QUICK_PICKS = [12, 24, 36, 48, 60, 64];
 export const TIMER_CHOICES = [15, 30, 60];
 export const TIMER_TICKS = 5; // soft tick in each of the last 5 seconds
-export const FLASH_MS = 3000; // Flash in Solve: how long the box shows before the cover
+export const FLASH_SECONDS = [1, 2, 3, 5, 10]; // Flash: how long the box shows, the teacher's choice (3 to start)
 
 // Random box sizes for Predict and Missing side. Big boxes always show as solids.
 export const DIFFICULTY = {

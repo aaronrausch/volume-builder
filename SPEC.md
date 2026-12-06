@@ -100,7 +100,7 @@ All colors for both versions live in `js/config.js` (palettes and backgrounds), 
 - **Look:** light or dark, the background (section 2.2), the box colors, and the cubes' style (section 3.2) *(cube styles added 2026-12-05)*.
 - **In class:** Solve's timer Show or Off; side labels on the box as Show, Lines only (the dimension lines without their numbers, so the class measures by counting; a "?" from a mode's Hide still shows), On solids (the lines always, and the numbers fade in at the moment the box turns solid, as Auto does once a side passes 12, so the class counts cubes while it can and reads numbers once it can't; *added 2026-12-05*) or Off; label lines Thin, Medium (the default) or Thick; and sounds. *(Lines only and line thickness added 2026-12-05. Changed 2026-12-06: the side labels' and the timer's Hide is now Off, so Hide means only the modes' Hide. A mode's Hide works on top of the side labels setting: its "?" shows with Show, Lines only and On solids, and nothing shows with Off.)*
 - **Reset settings** puts the look and class choices back as they started. The mode stays.
-- **Help** *(a "?" button in the top bar, right of Settings, added 2026-12-05; also "Help and shortcuts" in Settings)* opens `help.html` in a new tab, a plain page that reads like a note from one teacher to another, with no names: how it works, the four modes, Composite, turning the box, layers, hidden cubes and the chisel, Settings, every keyboard shortcut, a few tips, and privacy. It uses the same light or dark as the app.
+- **Help** *(a "?" button in the top bar, right of Settings, added 2026-12-05; also "Help and shortcuts" in Settings)* opens `help.html` in a new tab, a plain page that reads like a note from one teacher to another, with no names: how it works, the five modes, Composite, turning the box, layers, hidden cubes and the chisel, Settings, every keyboard shortcut, a few tips, and privacy. It uses the same light or dark as the app.
 
 ---
 
@@ -203,7 +203,7 @@ Without an animation (for example, after a side changes), everything updates at 
 
 ## 4. Modes
 
-The mode tabs are Build, Solve, Find and Missing side. *(Renamed 2026-12-05 from Predict and Hunt, so the tabs say the class is working it out. The code, saved settings and `?mode=predict` / `?mode=hunt` keep the old names.)* Keys 1 to 4 switch between them. The Composite switch beside them (key J) turns Build, Solve and Missing side into their composite versions (section 4.4). *(Changed 2026-12-05: Composite was the fourth of five tabs.)* Each mode keeps its own box when you switch away and come back. Changing modes crossfades both columns (150 ms) and eases the stage to the new shape.
+The mode tabs are Build, Solve, Find, Missing side and Flash *(Flash added 2026-12-06)*. *(Renamed 2026-12-05 from Predict and Hunt, so the tabs say the class is working it out. The code, saved settings and `?mode=predict` / `?mode=hunt` keep the old names.)* Keys 1 to 5 switch between them. The Composite switch beside them (key J) turns Build, Solve, Missing side and Flash into their composite versions (section 4.4). *(Changed 2026-12-05: Composite was the fourth of five tabs.)* Each mode keeps its own box when you switch away and come back. Changing modes crossfades both columns (150 ms) and eases the stage to the new shape.
 
 ### 4.1 Build (explore)
 
@@ -237,7 +237,6 @@ The mode tabs are Build, Solve, Find and Missing side. *(Renamed 2026-12-05 from
 - The box appears already built. The teacher can still rotate it.
 - The right column asks "What is the volume?" over a dashed Volume card that reads "?" with "l × w × h" under it.
 - **Timer:** the choices are 15, 30 or 60 seconds (default 30). A stopwatch sits in the page's bottom-right corner, well below the volume and the working *(moved 2026-12-05 from the stage's top left)*: a crown and side button on top, one segment per second around its face, and the time in the middle as a clock ("0:30"). Segments go out one by one, clockwise from the top. The last 5 seconds turn coral, with a soft tick each second, and a chime plays at zero. The timer doesn't reveal the answer by itself. *(Changed 2026-12-05: a plain ring with "30" in the top right read like a measurement next to the volume. Fixed the same day: each second used to blink white; now each segment fades out over a fixed track.)* Settings can hide the timer.
-- **Flash** *(added 2026-12-06, key F)*, beside Reveal: a quick image. The box shows for 3 seconds (a bar along the button's foot runs down), then a cover hides it, the labels and glow too, leaving a closed eye where it was, so the class works from what they saw. Flash again shows it again; pressed while the box shows, it covers at once. A new box stays covered until the next Flash. Reveal, a click on the eye, or leaving the mode takes the cover away. After a Reveal, Flash starts the box over, answer hidden.
 - **Reveal:** the box rebuilds with the full build animation while the card counts the cubes, the working appears, and the highlighter fills the card.
 
 ### 4.3 Find (same-volume hunt)
@@ -282,7 +281,7 @@ The mode tabs are Build, Solve, Find and Missing side. *(Renamed 2026-12-05 from
 
 - **New shape** (key R) deals a random shape: 2 boxes, 3 boxes, Cut out, or Mix. Difficulty is up to 5, up to 8, up to 12 or Big, as in Solve. A new difficulty deals a new shape when you come back.
 - Random shapes never hide a box: from the start view, each box (and each notch) must show at least 35% of its top, front and right faces, weighted by area. This is checked by stepping a ray from points on each face toward the camera (`visibleShares` and `clearView` in `composite.js`).
-- **Solve** works as in section 4.2, with the timer and Flash *(Flash added 2026-12-06)*: Reveal builds the shape and fills in the lines.
+- **Solve** works as in section 4.2, with the timer: Reveal builds the shape and fills in the lines.
   - **Hide** *(added 2026-12-05, key H)*: Nothing, Answer or All, as in Solve. Before Reveal the boxes' lines show their sides and every volume reads "?". Answer keeps the total "?" after Reveal. All folds the boxes' lines away (composite shapes have no side labels, so the lines gave the sides away), and they stay folded after Reveal, so the class counts from the picture. *(Changed 2026-12-06 from Total only and Everything.)*
 - **Missing side:** the total and every side but one are given; the missing side shows "?" in its box's line. Reveal builds that box again, works out its volume from the total, then the side from its volume.
   - **Hide** *(added 2026-12-05, key H)*: Nothing, Answer or All. Answer shows the working but keeps "?" for the side; All keeps the working folded away too.
@@ -297,6 +296,20 @@ The mode tabs are Build, Solve, Find and Missing side. *(Renamed 2026-12-05 from
 - **Right column** *(rewritten 2026-12-05)*: the question names the missing side in its color ("What is the height?"), then a Volume card ("36 cubic units", the given), then the answer card ("Height", reading "?" until the reveal ends). The working appears during the reveal: "Base: 4 × 3 = 12" ("One layer" when the missing side is the length or width), "Skip count: 12, 24, 36" (past five numbers, "12, 24, 36, … 96"), then "Divide: 36 ÷ 12 = 3", and the answer card fills with "3 units". The "?" arrow on the stage takes the missing side's color. Picking the chosen side again hides it again, for another try.
 - **Hide** *(added 2026-12-05, key H)*: Nothing, Answer or All. Answer runs the reveal and the working but leaves the answer card at "?" (and the side's label on the stage), so the class finishes the division; All also keeps the working folded away. H switches between Nothing and the last hiding choice.
 
+
+### 4.6 Flash (quick images)
+
+*Added 2026-12-06.* A short look, then the class works from what they saw: how many cubes, and how they counted them. *(It began the same day as a Flash button in Solve, which made the teacher set up a box in full view, then hide it, then show it. Now it is a mode of its own and the box starts hidden.)*
+
+- **The box starts hidden.** A closed eye sits where it would be, so the class never sees it set up. **New box** (key R; **New shape** with Composite on) deals another at the difficulty chosen (as in Solve) and hides it at once, even if the box was showing. There are no side fields: on the projector they would give the box away.
+- **Flash** (Space), the main button: the box shows for the time chosen, then hides. A bar along the button's foot runs down meanwhile. Pressed while the box shows, it hides at once. Flash again for a second look.
+- **Show / Hide** (key H), beside it: the teacher's own hand. Show keeps the box up until Hide; the button reads Hide while the box is up. A click on the closed eye shows it too.
+- **Show for:** 1, 2, 3, 5 or 10 seconds (3 to start), remembered with the settings.
+- While it is a picture to count from, the box has no side labels.
+- **Reveal** (key A): the box shows and builds again with its side labels, while the Volume card counts and the working appears, as in Solve. Flash after Reveal makes it a picture again, the answer hidden.
+- **Right column:** "How many cubes?" over a dashed Volume card that reads "?" until Reveal.
+- **With Composite on:** 2 boxes, 3 boxes, Cut out or Mix, as in Solve. While it is a picture, the whole shape is in A's colors with no A, B or C tags and no ghost of a cut-out, so the class decides for itself how to split it; the lines stay folded away. Reveal builds it in its boxes' colors with the working. Then **Split** and **Another way** (keys L and W) show other ways to see it; both wait for Reveal.
+- Code: `js/modes/flash.js`, `createCompositeFlash` in `js/modes/composite.js`, and the cover in `js/flash.js`.
 ---
 
 ## 5. Side controls (all modes)
@@ -332,9 +345,9 @@ One cube always equals one cubic unit of the chosen kind. The setting applies to
 
 | Key | Action |
 |---|---|
-| Space | Build, or Reveal in Solve and Missing side, or Check in Find *(Check added 2026-12-05)* |
+| Space | Build, or Reveal in Solve and Missing side, or Check in Find, or Flash in Flash *(Check added 2026-12-05; Flash 2026-12-06)* |
 | P | Pause or play a running build or reveal |
-| H | Hide or show, in every mode: Nothing or the last of Answer and All (in Find, How many) *(every mode by 2026-12-05; the same three choices everywhere 2026-12-06)* |
+| H | Hide or show, in every mode: Nothing or the last of Answer and All (in Find, How many; in Flash, the box itself) *(every mode by 2026-12-05; the same three choices everywhere 2026-12-06)* |
 | L | Separate or join layers (Build); Split or Join (Composite, in Build, Solve and Missing side) |
 | W | Another way: the same composite shape split into other boxes (Composite Build and Solve) *(added 2026-12-06)* |
 | X | Hidden cubes on or off (Build) |
@@ -346,11 +359,11 @@ One cube always equals one cubic unit of the chosen kind. The setting applies to
 | ↑ ↓ | Tilt the view 10° |
 | U | Level: stand the box upright |
 | 0 | Start view |
-| 1 to 4 | Switch mode *(was 1 to 5 until Composite became a switch, 2026-12-05)* |
+| 1 to 5 | Switch mode *(was 1 to 5 until Composite became a switch, 2026-12-05; 1 to 5 again with Flash, 2026-12-06)* |
 | J | Composite on or off *(added 2026-12-05)* |
 | R | Random box (Build and Solve), Random shape or New shape (Composite), or New problem (Missing side) |
 | T | Start or stop the timer (Solve) |
-| F | Flash: show the box for 3 seconds, then cover it (Solve) *(added 2026-12-06)* |
+| A | Reveal (Flash) *(added 2026-12-06)* |
 | C | Next box colors (Shift+C goes back) |
 | B | Next cube style: Smooth, Snap, Mixed, Worn, Pixel, Wood, Patterns (Shift+B goes back) *(added 2026-12-05)* |
 | D | Light or dark |
@@ -391,7 +404,8 @@ volume-builder/
   js/main.js            starts the app, switches modes, saves settings
   js/scene.js           Three.js scene, camera, drawing the labels, transitions, Level and Pause
   js/side-labels.js     side labels: each dimension line's edge, place, ticks and number, pure geometry (moved out of scene.js 2026-12-06)
-  js/flash.js           Flash in Solve: show the box, then cover it (added 2026-12-06)
+  js/flash.js           the Flash mode's cover: a timed flash, Show and Hide (added 2026-12-06)
+  js/modes/flash.js     the Flash mode, one box (added 2026-12-06)
   js/turn.js            drag to turn any way, flick inertia, wheel and pinch zoom
   js/anim.js            the one animation engine: easing, tweens, frame loop, and the playback clock Pause stops
   js/shading.js         palettes, face colors, crisp edge lines and cube styles, shared by cubes and solid
@@ -460,7 +474,7 @@ Write it in plain language for a tech novice or intermediate user. Use short num
 
 *Checked 2026-12-05 (Phase 5) in headless Chrome on the GPU, unless noted, and checked again 2026-12-05 after the Settings, Composite and Chisel round, with the composite versions of Build, Solve and Missing side added to every check. PLAN.md has the numbers.*
 
-- [x] All four modes and the three composite versions work, using only the mouse and only the keyboard.
+- [x] All five modes and the four composite versions work, using only the mouse and only the keyboard. *(Flash added 2026-12-06.)*
 - [x] `node --test tests/` passes, including:
   - `boxesWithVolume(24)` returns exactly 6 boxes: 1×1×24, 1×2×12, 1×3×8, 1×4×6, 2×2×6, 2×3×4.
   - `boxesWithVolume(36)` returns exactly 8: 1×1×36, 1×2×18, 1×3×12, 1×4×9, 1×6×6, 2×2×9, 2×3×6, 3×3×4.

@@ -6,14 +6,15 @@ Volume Builder is a projector tool for teaching the volume of boxes (rectangular
 
 ![Volume Builder: a 6 × 4 × 5 box of cubes, with "Volume 120 cubic units" and the base and layers working on the right](screenshot.jpg)
 
-**The four modes**
+**The five modes**
 
 - **Build:** set the length, width and height, then watch the box build itself. Random box and Reset pick a new box, and the Chisel takes cubes out.
-- **Solve:** the class works out the volume first, then you reveal it. There is an optional timer, and **Flash** shows the box for 3 seconds before covering it, for a quick look.
+- **Solve:** the class works out the volume first, then you reveal it. There is an optional timer.
 - **Find:** find every box with a given volume (for example, every box that holds 24 cubes).
 - **Missing side:** you know the volume and two sides. Find the third.
+- **Flash:** quick images. The box starts hidden; Flash shows it for 1 to 10 seconds, Show and Hide keep it up as long as you like, and Reveal builds it with the working.
 
-**Composite**, the switch beside the modes, turns Build, Solve and Missing side into shapes made of two or three boxes joined together, or a box with a piece cut out.
+**Composite**, the switch beside the modes, turns Build, Solve, Missing side and Flash into shapes made of two or three boxes joined together, or a box with a piece cut out.
 
 **Help:** the "?" button at the top right opens a plain help page with every keyboard shortcut. It's also at [aaronrausch.github.io/volume-builder/help.html](https://aaronrausch.github.io/volume-builder/help.html).
 
@@ -95,7 +96,7 @@ Press **?** in the app to see these on screen.
 |---|---|
 | Space | Build, or Reveal (Solve, Missing side), or Check (Find) |
 | P | Pause or play a build or reveal |
-| H | Hide or show, in every mode: Nothing, Answer or All (in Find, how many boxes there are) |
+| H | Hide or show, in every mode: Nothing, Answer or All (in Find, how many boxes there are; in Flash, the box) |
 | L | Separate or join the layers (Build); Split or Join (Composite) |
 | W | Another way: split the same composite shape into other boxes |
 | X | Show or hide the hidden cubes (Build) |
@@ -107,11 +108,11 @@ Press **?** in the app to see these on screen.
 | ↑ ↓ | Tilt the box |
 | U | Level: stand the box upright |
 | 0 | Start view |
-| 1 to 4 | Switch mode |
+| 1 to 5 | Switch mode |
 | J | Composite on or off |
 | R | Random box, Random shape or New shape, or New problem (Missing side) |
 | T | Start or stop the timer (Solve) |
-| F | Flash: show the box for 3 seconds, then cover it (Solve) |
+| A | Reveal (Flash) |
 | C | Next box colors (Shift + C goes back) |
 | B | Next cube style: snap cubes, pixel, wood… (Shift + B goes back) |
 | D | Light or dark |

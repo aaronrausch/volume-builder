@@ -976,10 +976,12 @@ html:not(.ready) .stage-canvas { opacity: 0; }
 .stage-drag:active { cursor: grabbing; }
 
 /* Flash: the box shows for a moment, then a cover hides it (the picture,
-   its labels and glow), leaving a closed eye where it was */
-.stage-canvas, .stage-tag { transition: opacity 200ms var(--ease); }
+   its labels and glow), leaving a closed eye where it was. Quick both ways,
+   so the time shown is the time chosen; a new box is hidden at once. */
+.stage-canvas, .stage-tag { transition: opacity 120ms var(--ease); }
 :root[data-flash="hidden"] .stage-canvas,
-:root[data-flash="hidden"] .stage-tag { opacity: 0; transition-duration: 350ms; }
+:root[data-flash="hidden"] .stage-tag { opacity: 0; transition-duration: 180ms; }
+:root.flash-now .stage-canvas, :root.flash-now .stage-tag, :root.flash-now .stage-cover { transition: none; }
 .stage-cover {
   position: absolute;
   left: 50%;

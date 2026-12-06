@@ -3,7 +3,7 @@
 
 import {
   MODES, STORAGE_KEY, DEFAULTS, UNITS, DIFFICULTY, THEME_NAMES, PALETTES, PALETTE_NAMES, PALETTE_ALIASES,
-  BACKGROUNDS, BACKGROUND_NAMES,
+  BACKGROUNDS, BACKGROUND_NAMES, FLASH_SECONDS,
 } from './config.js';
 import { renderSides, initSegmented, isTyping, fitWidth, FIT_LINES, h } from './ui.js';
 import { createStage } from './scene.js';
@@ -13,8 +13,9 @@ import { blockTile, BLOCK_NAMES } from './block-tiles.js';
 import { createBuildMode } from './modes/build.js';
 import { createPredictMode, createTimer } from './modes/predict.js';
 import { createHuntMode } from './modes/hunt.js';
-import { createCompositeBuild, createCompositePredict, createCompositeMissing } from './modes/composite.js';
+import { createCompositeBuild, createCompositePredict, createCompositeMissing, createCompositeFlash } from './modes/composite.js';
 import { createMissingMode } from './modes/missing.js';
+import { createFlashMode } from './modes/flash.js';
 import * as sound from './sound.js';
 import { reducedMotion } from './anim.js';
 
@@ -26,9 +27,10 @@ const SAVED_DEFAULTS = {
   units: 'units', speed: 'normal', draw: 'auto', muted: false, mode: 'build', composite: false,
   theme: 'dark', palette: 'ocean', background: 'glow', blocks: 'smooth', showTimer: true, labels: 'on', labelLines: 'medium',
   layerAxis: 2, // Separate layers: which side counts the layers (2 height, the base)
+  flashSeconds: 3, // Flash: how long the box shows
 };
 // What Reset settings puts back (the mode stays)
-const LOOK_AND_CLASS = ['units', 'speed', 'draw', 'muted', 'theme', 'palette', 'background', 'blocks', 'showTimer', 'labels', 'labelLines'];
+const LOOK_AND_CLASS = ['units', 'speed', 'draw', 'muted', 'theme', 'palette', 'background', 'blocks', 'showTimer', 'labels', 'labelLines', 'flashSeconds'];
 
 function loadSettings() {
   try {
@@ -52,6 +54,7 @@ function loadSettings() {
     delete settings.showLabels;
     if (!['on', 'lines', 'solid', 'off'].includes(settings.labels)) settings.labels = 'on';
     if (!['thin', 'medium', 'thick'].includes(settings.labelLines)) settings.labelLines = 'medium';
+    if (!FLASH_SECONDS.includes(settings.flashSeconds)) settings.flashSeconds = 3;
     return settings;
   } catch {
     return { ...SAVED_DEFAULTS };
@@ -382,6 +385,11 @@ const shared = {
   getUnits: () => UNITS[settings.units],
   getDifficulty: () => difficulty,
 };
+// Flash's time choice, shared by both Flash panes and remembered
+const flashTime = {
+  getSeconds: () => settings.flashSeconds,
+  setSeconds: (n) => { settings.flashSeconds = n; saveSettings(); },
+};
 const panes = (key) => ({
   controls: document.querySelector(`.rail-left [data-key="${key}"]`),
   out: document.querySelector(`[data-out="${key}"]`),
@@ -400,6 +408,9 @@ const modes = {
   'build+': createCompositeBuild({ ...shared, ...panes('build+') }),
   'predict+': createCompositePredict({ ...shared, ...panes('predict+'), timer }),
   'missing+': createCompositeMissing({ ...shared, ...panes('missing+') }),
+  // Flash: quick images, one box or a composite shape, hidden until flashed
+  flash: createFlashMode({ ...shared, ...panes('flash'), ...flashTime }),
+  'flash+': createCompositeFlash({ ...shared, ...panes('flash+'), ...flashTime }),
 };
 const currentMode = () => document.body.dataset.mode;
 // The mode on screen, with + when Composite is on (Hunt has no Composite)
@@ -521,6 +532,8 @@ document.getElementById('settings-reset').addEventListener('click', () => {
   timerSeg.set('on');
   labelsSeg.set(settings.labels);
   lineSeg.set(settings.labelLines);
+  modes.flash.syncTime();
+  modes['flash+'].syncTime();
   showClassSettings();
   for (const item of bgItems) item.setAttribute('aria-checked', String(item.dataset.value === settings.background));
   setBlocks(settings.blocks);
@@ -563,16 +576,17 @@ document.addEventListener('keydown', (event) => {
   }
   const modeKeys = modes[currentKey].keys;
   let handled = true;
-  if (/^[1-4]$/.test(key)) {
+  if (/^[1-5]$/.test(key)) {
     setMode(MODES[Number(key) - 1]);
   } else if (key === 'j') {
     setComposite(!settings.composite);
   } else if (key === ' ') {
     // Space always means Build, Reveal or Check, never "press the focused button"
     if (!event.repeat) modeKeys[' ']?.();
-  } else if ('lxhrtkzfw'.includes(key) && key.length === 1 && !event.metaKey && !event.ctrlKey) {
+  } else if ('lxhrtkzwa'.includes(key) && key.length === 1 && !event.metaKey && !event.ctrlKey) {
     // L layers or Split, X hidden cubes, H hide, R random box or new problem,
-    // T timer, K chisel, Z undo a chisel cut, F flash (Solve), W another way (Composite)
+    // T timer, K chisel, Z undo a chisel cut, W another way (Composite),
+    // A reveal (Flash)
     // (Shift+X locks the hidden cubes)
     if (!event.repeat && !(key === 't' && !settings.showTimer)) modeKeys[key === 'x' && event.shiftKey ? 'X' : key]?.();
   } else if (key === 'm') {

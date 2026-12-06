@@ -6,7 +6,7 @@
 <title>Help · Volume Builder</title>
 <meta name="description" content="How Volume Builder works, and its keyboard shortcuts.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230E121B'/%3E%3Cpath d='M6 11l10-5 10 5-10 5z' fill='%239BE3F5'/%3E%3Cpath d='M6 11l10 5v11L6 22z' fill='%234A8FD0'/%3E%3Cpath d='M26 11l-10 5v11l10-5z' fill='%232F5C9E'/%3E%3Cpath d='M6 11l10-5 10 5v11l-10 5-10-5zM6 11l10 5 10-5M16 16v11' fill='none' stroke='%23DDF6FF' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/styles.css?v=20261206-0103">
+<link rel="stylesheet" href="css/styles.css?v=20261206-0112">
 <script>
   // The same light or dark as the app
   try {
@@ -62,14 +62,15 @@
   <p class="lead">Volume Builder fills a box with unit cubes, one layer at a time, so the class can see why volume is the base times the height.</p>
   <p>It's made for a projector at the front of a room: big numbers, few words, and most things can be done from the keyboard. There's nothing to install and no account to make.</p>
 
-  <h2>Four ways to use it</h2>
+  <h2>Five ways to use it</h2>
   <p class="mode"><strong>Build.</strong> Set the <span class="len">length</span>, <span class="wid">width</span> and <span class="hgt">height</span>, then press Build. The base fills in row by row, then the layers stack up, and the working on the right keeps pace: the base, the layers, then the volume. Random box picks a new box. Reset goes back to a single cube. Hide, the same in every mode: Answer puts a "?" in place of the volume, so the class works it out from the numbers; All also hides the working and the side labels, so the class counts from the picture. H hides or shows.</p>
-  <p class="mode"><strong>Solve.</strong> A box appears, already built. The class works out its volume first, then Reveal builds it again with the working. Hide set to Answer keeps the volume a "?" even after Reveal, so the class finishes the multiplication; All hides the sides too, so the class has to count from the picture. Press H to show what was hidden. There's a timer if you want one; it never gives the answer away by itself. Flash shows the box for three seconds and then covers it, so the class works from a quick look; Flash again for a second look, or click the closed eye to bring the box back.</p>
+  <p class="mode"><strong>Solve.</strong> A box appears, already built. The class works out its volume first, then Reveal builds it again with the working. Hide set to Answer keeps the volume a "?" even after Reveal, so the class finishes the multiplication; All hides the sides too, so the class has to count from the picture. Press H to show what was hidden. There's a timer if you want one; it never gives the answer away by itself.</p>
   <p class="mode"><strong>Find.</strong> Choose a volume, like 24. The class looks for every box that holds exactly that many cubes. Type in a student's box and press Check. A new box builds and goes on the shelf. A box already found, or the same box turned around, doesn't count twice. Hide set to How many keeps the total a secret ("3 of ? found").</p>
   <p class="mode"><strong>Missing side.</strong> The volume and two sides are given, and the class finds the third. Reveal grows the box one slice at a time, counting by the size of each slice. Hide set to Answer shows the working but keeps the answer as "?", so the class finishes the division.</p>
+  <p class="mode"><strong>Flash.</strong> Quick images. The box starts hidden, so the class never sees you set it up; New box deals another, hidden at once. Flash (Space) shows it for the time you choose, 1 to 10 seconds, then hides it, and the class says how many cubes and how they counted. Flash again for a second look. Show and Hide (H) keep it up as long as you like. Reveal (A) builds it with its sides and the working. With Composite on, the flashed shape is all one color, so the class decides how to split it; after Reveal, Split and Another way show other ways to see it.</p>
 
   <h2>Composite shapes</h2>
-  <p>The Composite button, next to the modes, works with Build, Solve and Missing side. A shape is two or three boxes joined together, or one box cut out of another.</p>
+  <p>The Composite button, next to the modes, works with Build, Solve, Missing side and Flash. A shape is two or three boxes joined together, or one box cut out of another.</p>
   <p>In Build, you make the shape. Pick a box (A, B or C), set its size, and choose the side it joins and where along that side it sits. Split pulls the boxes apart so each one is easy to count, in every Composite mode. Another way, in Build and Solve, splits the same shape into different boxes, with the same total; a shape with a cut-out becomes boxes added up. In Solve and Missing side, New shape deals one at random, at the difficulty you choose, and no box is ever tucked out of sight behind another. Hide set to All folds away each box's sides too, so the class counts from the picture.</p>
 
   <h2>Looking around</h2>
@@ -93,8 +94,8 @@
   <h2>Keyboard shortcuts</h2>
   <table class="shortcuts">
     <tbody>
-      <tr><td><kbd class="wide">Space</kbd></td><td>Build, Reveal or Check</td></tr>
-      <tr><td><kbd>1</kbd><span class="to">to</span><kbd>4</kbd></td><td>Build, Solve, Find, Missing side</td></tr>
+      <tr><td><kbd class="wide">Space</kbd></td><td>Build, Reveal, Check, or Flash</td></tr>
+      <tr><td><kbd>1</kbd><span class="to">to</span><kbd>5</kbd></td><td>Build, Solve, Find, Missing side, Flash</td></tr>
       <tr><td><kbd>J</kbd></td><td>Composite on or off</td></tr>
       <tr><td><kbd>R</kbd></td><td>Random box or shape, or a new problem</td></tr>
       <tr><td><kbd>P</kbd></td><td>Pause or play a build</td></tr>
@@ -106,7 +107,7 @@
       <tr><td><kbd>Z</kbd></td><td>Put back the last cut</td></tr>
       <tr><td><kbd>H</kbd></td><td>Hide or show, in every mode</td></tr>
       <tr><td><kbd>T</kbd></td><td>Start or stop the timer (Solve)</td></tr>
-      <tr><td><kbd>F</kbd></td><td>Flash: show the box for 3 seconds, then cover it (Solve)</td></tr>
+      <tr><td><kbd>A</kbd></td><td>Reveal, in Flash</td></tr>
       <tr><td><kbd>S</kbd></td><td>Auto or Solid</td></tr>
       <tr><td><kbd aria-label="Left arrow">←</kbd><kbd aria-label="Right arrow">→</kbd></td><td>Turn</td></tr>
       <tr><td><kbd aria-label="Up arrow">↑</kbd><kbd aria-label="Down arrow">↓</kbd></td><td>Tilt</td></tr>

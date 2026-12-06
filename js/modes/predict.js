@@ -13,7 +13,6 @@ import { randomBox, sameBox } from '../math.js';
 import { onFrame, reducedMotion } from '../anim.js';
 import { readSides, createVolumeLines, initSegmented } from '../ui.js';
 import * as sound from '../sound.js';
-import { createFlash } from '../flash.js';
 
 export function createPredictMode({ stage, controls, out, timer, getSpeed, getUnits, getDifficulty }) {
   const sidesBox = controls.querySelector('[data-sides="predict"]');
@@ -23,10 +22,6 @@ export function createPredictMode({ stage, controls, out, timer, getSpeed, getUn
   let lastHide = 'all';
   const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'none', (value) => setHide(value));
   timer.addControls(controls);
-  // Flash: the box shows for a moment, then hides; after a Reveal it starts over
-  const flash = createFlash(controls.querySelector('[data-action="flash"]'), {
-    onShow: () => { if (revealed || building) cover(); },
-  });
 
   const lines = createVolumeLines(out, getUnits, { ask: 'What is the volume?' });
   let revealed = false;
@@ -96,7 +91,6 @@ export function createPredictMode({ stage, controls, out, timer, getSpeed, getUn
     if (building) stage.cancelBuild();
     stopBuild();
     timer.stop();
-    flash.clear();
     revealed = true;
     stage.setShapes(shapes());
     lines.startBuild(sides());
@@ -139,7 +133,6 @@ export function createPredictMode({ stage, controls, out, timer, getSpeed, getUn
       if (building) stage.cancelBuild();
       stopBuild();
       timer.stop();
-      flash.clear();
       active = false;
     },
     // A side typed in by hand is a new box to predict
@@ -150,7 +143,7 @@ export function createPredictMode({ stage, controls, out, timer, getSpeed, getUn
     onDifficulty() {
       newBox();
     },
-    keys: { ' ': reveal, r: newBox, h: toggleHide, t: () => timer.toggle(), f: () => active && flash.show() },
+    keys: { ' ': reveal, r: newBox, h: toggleHide, t: () => timer.toggle() },
     stopTimer: () => timer.stop(),
     setUnits: lines.setUnits,
   };
