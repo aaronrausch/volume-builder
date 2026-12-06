@@ -25,7 +25,7 @@ import { SolidBox } from './solid.js';
 import { colorSet, backgroundColor, resolveSet, bandMode, floorColor, BLOCK_STYLES } from './shading.js';
 import { createTurnControls } from './turn.js';
 import { LABEL, edgeChoices, edgeEnds, chooseEdge, sameEdge, floorSteps, labelLayout } from './side-labels.js';
-import { why3D, showNo3D, stubStage } from './no-3d.js';
+import { why3D, showNo3D, stubStage, firstError, graphicsName } from './no-3d.js';
 
 const DEG = Math.PI / 180;
 
@@ -80,9 +80,21 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   }
   // A shader this computer's graphics can't compile: say so on the stage
   renderer.debug.onShaderError = (gl, program, vs, fs) => {
-    const log = [fs, vs].map((s) => (gl.getShaderParameter(s, gl.COMPILE_STATUS) ? '' : gl.getShaderInfoLog(s) ?? '')).join(' ').trim();
-    console.error('Volume Builder: a shader failed to compile.', log || gl.getProgramInfoLog(program));
-    showNo3D(stage, { what: 'shader', reason: log.split('\n')[0] || gl.getProgramInfoLog(program) || '' });
+    const logs = [
+      ['Program', gl.getProgramInfoLog(program)],
+      ['Fragment shader', gl.getShaderInfoLog(fs)],
+      ['Vertex shader', gl.getShaderInfoLog(vs)],
+    ].filter(([, log]) => log?.trim());
+    const all = logs.map(([, log]) => log).join('\n');
+    const details = [
+      'Volume Builder: a shader failed to compile.',
+      `Page: ${location.href}`,
+      `Graphics: ${graphicsName(gl)}`,
+      `Browser: ${navigator.userAgent}`,
+      ...logs.map(([name, log]) => `\n${name} log:\n${log.trim()}`),
+    ].join('\n');
+    console.error(details);
+    showNo3D(stage, { what: 'shader', reason: firstError(all), details });
   };
 
   renderer.setClearColor(0x000000, 0);

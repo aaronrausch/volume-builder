@@ -20,7 +20,9 @@ const BROWSER_SETTINGS = { Chrome: 'Settings › System', Edge: 'Settings › Sy
 
 // The note: what's wrong, one thing to do, and the browser's reason in small
 // type (for whoever fixes it). what is 'off', 'old', 'failed' or 'shader'.
-export function showNo3D(stage, { what, reason = '' }) {
+// details, when given, is the whole story (the compiler's log, the graphics
+// and the browser), for a Copy details button.
+export function showNo3D(stage, { what, reason = '', details = '' }) {
   if (stage.querySelector('.no-webgl')) return;
   const ua = navigator.userAgent;
   const browser = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : '';
@@ -50,7 +52,50 @@ export function showNo3D(stage, { what, reason = '' }) {
   line('no-webgl-todo', todo);
   const detail = reason.split(/, VENDOR =/)[0].replace(/\s+/g, ' ').trim(); // Chrome's driver details aren't for reading
   if (detail) line('no-webgl-why', `${browser || 'Browser'}: ${detail.length > 160 ? `${detail.slice(0, 157)}…` : detail}`);
+  if (details) note.append(copyButton(details));
   stage.append(note);
+}
+
+// Copies the details, so they can be pasted into a message
+function copyButton(text) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn no-webgl-copy';
+  const label = (word) => {
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
+    button.append(word);
+  };
+  label('Copy details');
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Older or locked-down browsers: copy from a hidden text box
+      const box = document.createElement('textarea');
+      box.value = text;
+      box.style.cssText = 'position:fixed;opacity:0';
+      document.body.append(box);
+      box.select();
+      document.execCommand('copy');
+      box.remove();
+    }
+    label('Copied');
+    setTimeout(() => label('Copy details'), 2000);
+  });
+  return button;
+}
+
+// The first line of a compiler log that is an error, not a warning (on
+// Windows, Chrome's log often starts with harmless warnings)
+export function firstError(log) {
+  const lines = log.split('\n').map((s) => s.trim()).filter(Boolean);
+  return lines.find((s) => /error/i.test(s) && !/^warning/i.test(s) && !/: warning /i.test(s)) ?? lines[0] ?? '';
+}
+
+// What the graphics are, in the browser's words
+export function graphicsName(gl) {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
 }
 
 // A stage that does nothing: any call is ignored. A few return values the

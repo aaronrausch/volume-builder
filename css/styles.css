@@ -1029,8 +1029,12 @@ html:not(.ready) .stage-canvas { opacity: 0; }
   z-index: 3;
 }
 .no-webgl p { margin: 0; text-wrap: balance; }
+/* With the note up, nothing half-drawn shows behind it */
+:root:has(.no-webgl) :is(.stage-gl, .stage-overlay) { visibility: hidden; }
 .no-webgl .no-webgl-title { color: var(--text); font-size: var(--fs-prompt); }
 .no-webgl .no-webgl-todo { color: var(--muted); margin-top: calc(14 * var(--u)); }
+.no-webgl .no-webgl-copy { display: inline-flex; align-items: center; margin-top: calc(16 * var(--u)); gap: calc(8 * var(--u)); }
+.no-webgl-copy svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .no-webgl .no-webgl-why { color: var(--muted); opacity: 0.7; font-size: 0.8em; margin-top: calc(18 * var(--u)); overflow-wrap: anywhere; }
 .dim { color: var(--side, var(--text)); }
 .dim-line { stroke: currentColor; stroke-opacity: 0.6; stroke-linecap: round; stroke-width: max(1px, calc(1.5 * var(--u))); fill: none; }
