@@ -283,3 +283,19 @@ What you asked for, and what changed (SPEC has the details, each with a dated no
 - Settings at 1920 × 1080: the seven Cubes pictures fit on one row.
 
 **After going live:** the teacher's browser showed the new page with old cached styles and code (stripes back, a solid padlock, a crowded Settings, Hide and the cube styles doing nothing). GitHub Pages lets browsers keep files for 10 minutes, so a page could load new HTML with old CSS and JS. `tools/stamp.mjs` now gives every CSS and JS address a version (`?v=…`), including each module through the import map, so a new page always loads its own files. Run it before every push. Checked: all 20 files load with the version, Hide's three choices work, and the live site (in a clean browser) already worked.
+
+## Phase 10: depth, softer styles, Hide everywhere, new names (2026-12-05)
+
+1. **Snap cubes with depth:** the stud is real 3D shape (merged into each cube's shape, drawn only for the snap styles), so it stands past the outline and between separated layers. The holes and rims are traced in the shader with a little parallax, four samples a pixel, so they shift as the box turns.
+2. **Softer styles:** Pixel's bevel and shades, Mixed's colors, Worn's scuffs and scratches, Wood's rings and the patterns all toned down; the Settings pictures match.
+3. **Hide in every mode** (key H): Find (How many), Missing side and Composite Missing side (Answer, All), Composite Build (Total, All), alongside Build, Solve and Composite Solve.
+4. **Split in every Composite mode:** Composite Solve and Missing side have Split next to Reveal (key L); Reveal joins the shape first.
+5. **Side label ticks** lie on the box, along the edge that meets each end of the line, easing back to square only when that edge points nearly at the class.
+6. **Graph paper** is one pattern per block of five squares, so the strong and fine lines can't drift apart on a Retina screen.
+7. **Side labels "On solids"** (Settings): the lines always, the numbers fade in when the box turns solid.
+8. **Grayscale** (charcoal to near white) replaces Your own colors, which is gone from the menu, Settings and saved settings (a saved Your own opens as Grayscale). Settings is now two columns, Look and In class, and fits without scrolling.
+9. **Help button** ("?") in the top bar opens the help page.
+10. **New names:** Predict is now **Solve** and Hunt is **Find** ("New hunt" is "Start over"). The code, saved settings and `?mode=` addresses keep the old names.
+11. `tests/index.js` now loads the color and composite tests too (45 pass; one new Grayscale test).
+
+**How it was checked** (a short headless pass, about two minutes): side labels On solids (numbers at opacity 0 on cubes, 1 after S, 0 back in Auto; nine lines throughout); Grayscale on the box and a saved "custom" loading as gray; Hide in Missing side, Composite Missing side (after the full reveal), Find, Composite Build and Solve, each before and after H; Split by L in all three Composite modes (B moves 1.5 units out); graph paper at 1000 × 594 at 2×; the tabs, the Help link and Settings at 1920 × 1080 with no clipped buttons. One error found and fixed (opening Settings still called the old own-colors code); no other console errors.

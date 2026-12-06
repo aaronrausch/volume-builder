@@ -17,7 +17,7 @@ Build everything in this spec. If something here is impossible or two parts conf
 | Box size | Each side is 1 to 100. Up to 12 per side, the box is drawn as separate unit cubes. Above 12, it's drawn as one smooth solid with a unit grid on its faces (section 3.2). Both limits live in `js/config.js` |
 | Side controls | Big + and − buttons, plus a number field you can type in |
 | Equations | Shown step by step: base layer, then layers, then l × w × h, in the column to the right of the 3D picture |
-| Modes | Build, Predict, Hunt and Missing side, plus a Composite switch that works in Build, Predict and Missing side *(changed 2026-12-05: Composite used to be a mode of its own)* |
+| Modes | Build, Solve, Find and Missing side, plus a Composite switch that works in Build, Solve and Missing side *(changed 2026-12-05: Composite used to be a mode of its own)* |
 | Units | Switchable: cubic units; mm³, cm³ or m³; in³, ft³ or yd³; and km³ or mi³, which show the box only as a solid *(all but cm³, in³ and ft³ added 2026-12-05)* |
 | Extras | Keyboard shortcuts, a prediction timer, sounds with a mute button, animation speed, a Settings window and a Help page *(the last two added 2026-12-05)* |
 | Feel | Sleek, smooth and elegant: dark and glowing, with the 3D picture centered (section 2) |
@@ -53,7 +53,7 @@ The app is dark by default. A sun or moon button in the top bar (key D) switches
 | `background` | `#07090F` fading to `#0E1221` | App background, with a faint blue glow behind the stage and a fainter pink one |
 | `text` | `#EEF1F8` | Text, at full strength for what students read and softer (about 56%) for labels |
 | `line` | `#FFFFFF` at 11% | Control outlines and dividers |
-| `highlight` | `#FFD166` | The answer card's fill after a reveal (dark text on it), Hunt's target number, and Level's cue when the box is off its feet. Never a text color on the background |
+| `highlight` | `#FFD166` | The answer card's fill after a reveal (dark text on it), Find's target number, and Level's cue when the box is off its feet. Never a text color on the background |
 | `length` / `width` / `height` | `#FF9A62` / `#5CC8FF` / `#6FE08F` (light: `#C2410C` / `#0369A1` / `#15803D`) | Each side's own color, everywhere it appears: the dot by its control, its label and dimension line on the stage, its numbers in the math, and the missing-side arrow. Students can match "4" in 4 × 3 = 12 to the edge it measures |
 | `chip A` / `chip B` | `#5DB6EE` / `#FFD166` | The small "A" and "B" labels |
 
@@ -67,29 +67,27 @@ Each cube face has its own color. The color runs from the bottom layer of the sh
 
 Color is never the only signal. Box A and Box B also carry "A" and "B" labels, and every side's number sits next to its word or its edge.
 
-**Box colors.** *(Added 2026-12-05.)* A round color button in the top bar opens a menu of palettes, each shown as a gradient dot: Ocean (the colors above, the default), Mint, Grape, Sunset, Berry and Slate, then the layer palettes Rainbow, Sunrise, Sea, Candy and Forest, which give every layer its own color so "one layer, repeated" shows at a glance, then Your own. *(Changed 2026-12-05: there was one layer palette, "Layers", now called Rainbow. A layer palette lists a few colors, bottom layer first, and `js/color.js` spreads them over however many layers the box has, in OKLCH so the steps look even.)* Each palette has an accent (the newest layer and the hidden cubes) and a partner color for Box B that stay clearly different from it. Key C goes to the next palette. The menu stays open while the teacher tries colors; Escape or a click outside closes it. Switching palettes, or light and dark, crossfades the whole window in about a quarter second *(added 2026-12-05)*.
+**Box colors.** *(Added 2026-12-05.)* A round color button in the top bar opens a menu of palettes, each shown as a gradient dot: Ocean (the colors above, the default), Mint, Grape, Sunset, Berry and Slate, then the layer palettes Rainbow, Sunrise, Sea, Candy and Forest, which give every layer its own color so "one layer, repeated" shows at a glance, then Grayscale (charcoal at the bottom to near white at the top, one gray per layer). *(Changed 2026-12-05: Grayscale took the place of Your own colors, which is gone from the menu and Settings. A saved Your own opens as Grayscale.)* *(Changed 2026-12-05: there was one layer palette, "Layers", now called Rainbow. A layer palette lists a few colors, bottom layer first, and `js/color.js` spreads them over however many layers the box has, in OKLCH so the steps look even.)* Each palette has an accent (the newest layer and the hidden cubes) and a partner color for Box B that stay clearly different from it. Key C goes to the next palette. The menu stays open while the teacher tries colors; Escape or a click outside closes it. Switching palettes, or light and dark, crossfades the whole window in about a quarter second *(added 2026-12-05)*.
 
-**Your own colors.** *(Added 2026-12-05.)* In Settings the teacher can pick a color for any layer, 1 to 12. Layers left empty get a gentle gradient between the picked ones (or out from the one picked), so a single pick still makes a pleasant set. An × clears a pick.
-
-**Backgrounds.** *(Added 2026-12-05.)* Settings offers Glow (the default above), Plain, Ocean, Dusk, Forest and Graph paper, each with a dark and a light version. Graph paper's square is a whole number of pixels (36 at 1920 wide), so its strong line every five squares always lands on a fine line. *(Fixed 2026-12-05: at in-between window sizes the browser rounded the two grids differently, and the strong lines drifted across the fine ones.)*
+**Backgrounds.** *(Added 2026-12-05.)* Settings offers Glow (the default above), Plain, Ocean, Dusk, Forest and Graph paper, each with a dark and a light version. Graph paper's square is a whole number of pixels (36 at 1920 wide), so its strong line every five squares always lands on a fine line. *(Fixed 2026-12-05: at in-between window sizes the browser rounded the two grids differently, and the strong lines drifted across the fine ones. Fixed again 2026-12-05: on a Retina screen the two grids still drifted apart. Now one pattern draws each block of five squares, the strong line and its four fine lines together, so they can't drift.)*
 
 All colors for both versions live in `js/config.js` (palettes and backgrounds), `js/color.js` (layer gradients) and the top of `css/styles.css`. The light version of each palette is worked out from its dark one unless `config.js` spells it out.
 
 ### 2.3 Type
 
 - **Font:** Lexend, self-hosted from `/fonts`, weights 300 to 700 (OFL license, include the license file). Fall back to Verdana.
-- **Sizes (at a 1920 × 1080 window):** the teacher's controls stay small and quiet: button labels, control labels and the app name are 15 px, and side-length numbers in the fields are 24 px. What the class reads is big enough for the back of the room: the question is 30 px, a line of working is 34 px under a 20 px label, a card's number is 64 px with a 26 px unit, Hunt's progress is 34 px and its result 30 px, shelf labels are 18 px, the stage's side labels are 30 px, the A and B tags 28 px on a 52 px square, the missing side's "?" 64 px, and the timer's time 44 px. *(Changed 2026-12-04: the first sizes, 24 to 72 px, read as huge and clunky. Changed again 2026-12-05: 20 to 30 px equations were too small to read from far away.)*
+- **Sizes (at a 1920 × 1080 window):** the teacher's controls stay small and quiet: button labels, control labels and the app name are 15 px, and side-length numbers in the fields are 24 px. What the class reads is big enough for the back of the room: the question is 30 px, a line of working is 34 px under a 20 px label, a card's number is 64 px with a 26 px unit, Find's progress is 34 px and its result 30 px, shelf labels are 18 px, the stage's side labels are 30 px, the A and B tags 28 px on a 52 px square, the missing side's "?" 64 px, and the timer's time 44 px. *(Changed 2026-12-04: the first sizes, 24 to 72 px, read as huge and clunky. Changed again 2026-12-05: 20 to 30 px equations were too small to read from far away.)*
 - **Scaling:** every size scales with the window by one unit, min(window width ÷ 1920, window height ÷ 1080), so the screen looks the same at 1280 × 720 and 1024 × 768, which are common projector sizes.
 - **Numbers:** use tabular figures (`font-variant-numeric: tabular-nums`), so counting numbers don't wobble.
 
 ### 2.4 Layout and rules
 
-- The 3D picture is centered on the screen. A column on each side (420 px at 1920 wide, *widened 2026-12-05 from 360 px for the bigger type*) holds the rest. The left column has the current mode's controls, with the speed and Auto/Solid settings at its bottom. The right column has what the class reads: the equations, notes and Hunt's Found shelf. Both columns are the same width, so the picture stays centered.
-- The mode tabs are centered along the top, with the Composite switch beside them. The units menu, the box-color button, the light/dark button, mute and the Settings button (two sliders) are in the top right. Under the picture sit Pause (only while a build runs), the view buttons and Level. Predict's stopwatch sits in the page's bottom-right corner (section 4.2).
+- The 3D picture is centered on the screen. A column on each side (420 px at 1920 wide, *widened 2026-12-05 from 360 px for the bigger type*) holds the rest. The left column has the current mode's controls, with the speed and Auto/Solid settings at its bottom. The right column has what the class reads: the equations, notes and Find's Found shelf. Both columns are the same width, so the picture stays centered.
+- The mode tabs are centered along the top, with the Composite switch beside them. The units menu, the box-color button, the light/dark button, mute, the Settings button (two sliders) and Help ("?") are in the top right. Under the picture sit Pause (only while a build runs), the view buttons and Level. Solve's stopwatch sits in the page's bottom-right corner (section 4.2).
 - Everything in a column lines up on the same left and right edges: a control is either the column's full width or one of equal parts side by side.
   - *Decided 2026-12-04:* this replaced the first layout (stage on the left two thirds, panel on the right, equations in a strip along the bottom). The teacher wanted the picture centered with smaller content on each side.
 - The app name ("Volume Builder") appears once, small, in the top left. There are no other titles.
-- Use very little text. Buttons have short verb labels ("Build", "Reveal", "Check"). Don't add any instructions, tips or "This mode will help…" text on screen. The one exception is the question at the top of the right column in Predict, Hunt, Missing side and the Composite versions, one short sentence that tells the class what to find (section 3.4).
+- Use very little text. Buttons have short verb labels ("Build", "Reveal", "Check"). Don't add any instructions, tips or "This mode will help…" text on screen. The one exception is the question at the top of the right column in Solve, Find, Missing side and the Composite versions, one short sentence that tells the class what to find (section 3.4).
 - Use icons only when they carry meaning, such as a speaker icon for mute. Don't use decorative icons.
 - Buttons, menus and number fields are 44 px tall at 1920 wide. Type never shrinks to make things fit, except a math line that is too wide for its column (only the largest numbers do this, section 3.4).
 - Projectors wash out dim colors, so text and cube edges stay bright against the dark background. Avoid thin, dim lines except the solid's grid lines (section 3.2) and the side labels' dimension lines.
@@ -100,10 +98,9 @@ All colors for both versions live in `js/config.js` (palettes and backgrounds), 
 *(Added 2026-12-05.)* The Settings button (two sliders) in the top right opens Settings, a window over the app (Escape or a click outside closes it):
 
 - **Look:** light or dark, the background (section 2.2), the box colors, and the cubes' style (section 3.2) *(cube styles added 2026-12-05)*.
-- **In class:** show or hide Predict's timer; side labels on the box as Show, Lines only (the dimension lines without their numbers, so the class measures by counting; a "?" still shows) or Hide; label lines Thin, Medium (the default) or Thick; and sounds. *(Lines only and line thickness added 2026-12-05.)*
-- **Your own colors:** a color for each layer (section 2.2).
-- **Reset settings** puts the look and class choices back as they started. The mode and your own colors stay.
-- **Help and shortcuts** opens `help.html`, a plain page that reads like a note from one teacher to another, with no names: how it works, the four modes, Composite, turning the box, layers, hidden cubes and the chisel, Settings, every keyboard shortcut, a few tips, and privacy. It uses the same light or dark as the app.
+- **In class:** show or hide Solve's timer; side labels on the box as Show, Lines only (the dimension lines without their numbers, so the class measures by counting; a "?" still shows), On solids (the lines always, and the numbers fade in at the moment the box turns solid, as Auto does once a side passes 12, so the class counts cubes while it can and reads numbers once it can't; *added 2026-12-05*) or Hide; label lines Thin, Medium (the default) or Thick; and sounds. *(Lines only and line thickness added 2026-12-05.)*
+- **Reset settings** puts the look and class choices back as they started. The mode stays.
+- **Help** *(a "?" button in the top bar, right of Settings, added 2026-12-05; also "Help and shortcuts" in Settings)* opens `help.html` in a new tab, a plain page that reads like a note from one teacher to another, with no names: how it works, the four modes, Composite, turning the box, layers, hidden cubes and the chisel, Settings, every keyboard shortcut, a few tips, and privacy. It uses the same light or dark as the app.
 
 ---
 
@@ -117,7 +114,7 @@ All colors for both versions live in `js/config.js` (palettes and backgrounds), 
 - **Level:** a button to the right of the view buttons (key U) shows an arrow that always points the way the box's top faces on screen. When the box is upside-down the button lights up, and only then. *(Fixed 2026-12-05: it used to light, or not, depending on how the box got there. Its arrow now turns smoothly.)* Pressing it stands the box upright again in a smooth turn, seen from the same side. The floor glow fades while the box isn't upright.
 - **View buttons:** "Start view", "Top", "Front" and "Side", each with a smooth 0.5 s turn. The top view shows the base layer as a clear grid, for talking about base area.
 - **Auto-fit:** when the size changes, the camera eases its zoom so the whole shape fills about 70% of the stage. This works for a 1 × 1 × 1 cube, a 100 × 100 × 100 block and a 100 × 1 × 1 rod.
-- **Side labels:** dimension lines with small end ticks run along one length edge, one width edge and one height edge. *(Changed 2026-12-05 from arrowheads, to match the approved redesign.)* Each has its length ("4 units", "4 cm" and so on), with the number in the side's color and the unit softer. The labels always face the camera and glide to clear outline edges as the box turns (length and width below, height on the left in the usual views), so they still find room upside-down. *(Fixed 2026-12-05: after a small change to a side, a label could overshoot by about a cube's width and come back. The camera now re-fits in step with the shape, so labels glide straight to their new place.)*
+- **Side labels:** dimension lines with small end ticks run along one length edge, one width edge and one height edge. *(Changed 2026-12-05 from arrowheads, to match the approved redesign.)* *(Changed 2026-12-05:)* each end tick lies on the box itself, in the plane of the face it marks, running along the box edge that meets the line's end, so it reads as drawn on the box and turns with it. Seen nearly end-on, where that edge would shrink to a dot, the tick eases back to square across the line. Each has its length ("4 units", "4 cm" and so on), with the number in the side's color and the unit softer. The labels always face the camera and glide to clear outline edges as the box turns (length and width below, height on the left in the usual views), so they still find room upside-down. *(Fixed 2026-12-05: after a small change to a side, a label could overshoot by about a cube's width and come back. The camera now re-fits in step with the shape, so labels glide straight to their new place.)*
   - *Fixed again 2026-12-05,* after a screen recording from the teacher: a turn of about one degree could make a label jump half its width. Each label snapped between centered and left or right aligned as its line's angle crossed a threshold, and while changing edge it slid across the box and flipped to the other side of its line. Now the number always sits centered beyond the middle of its line, as far out as its own width and height need, so it moves smoothly at every angle. A label changes edge only once the other edge is clearly better (14 px), and then fades out and back in at the new edge. The gap between a line and its number is 22 px at 1920 wide, a little more room than before (`LABEL_PAD` and `LABEL_STICK` in `scene.js`). Checked by turning the box a few pixels at a time: no label moves more than 1.5 px beyond its line's own motion in a step (it was up to 128 px).
 - **No WebGL:** show one plain line, "This computer can't show 3D. Try Chrome or Edge.", instead of a blank screen.
 
@@ -144,7 +141,7 @@ The app chooses how to draw the box:
 | Style | Looks like |
 |---|---|
 | Smooth | The plain colored cubes above (the default) |
-| Snap | Classroom snap cubes in the box colors: a round stud on top, a small hole in each other face, a raised rim round each side |
+| Snap | Classroom snap cubes in the box colors: a round stud on top, a small hole in each other face, a raised rim round each side. *(Changed 2026-12-05:)* the stud is real 3D shape, so it stands up past the box's outline and between separated layers, and the holes and rims have depth that shifts as the box turns, with the hole floors in shadow |
 | Mixed | Snap cubes in a random mix of ten classroom colors (red, orange, yellow, green, light blue, blue, purple, pink, brown, white), the same mix every time for the same box |
 | Worn | Mixed snap cubes after years in a tub: faded colors, rubbed edges, a few scuffs and fine scratches |
 | Pixel | A blocky pixel-art look of the app's own: eight pixels a side in stepped shades of the box colors, with a beveled ring of pixels round each face. No grass, dirt or other textures from any game |
@@ -154,6 +151,7 @@ The app chooses how to draw the box:
 - Snap, Mixed, Worn, Pixel and Wood draw cube edges as a darker shade of the face, like real seams; Smooth and Patterns keep the palette's edge color. See-through cubes (Hidden cubes) keep the palette's light edges.
 - The solid draws the same style one unit cell at a time, so the crossfade from cubes to solid keeps each cube's color and grain.
 - Mixed colors and natural wood are for the main box only. Composite's Box B and Box C stay in their own colors (one-color snap cubes, stained wood), so the boxes are still easy to tell apart. The newest layer of a build and the hidden cubes still take the accent color, with the style's detail on top.
+- *(Softened 2026-12-05, after the teacher found every style "too loud":)* Mixed colors are a little paler and grayer, Worn has fewer and fainter scuffs and scratches, Pixel's bevel and shades are gentler, Wood's rings are lighter, and the patterns are quieter. The pictures in Settings match.
 - Fine detail fades out when a cube is small on screen (under about 12 to 30 px across, by detail), so nothing shimmers on a big box or at a steep angle.
 
 **Performance:** in cube mode, the largest box is 12 × 12 × 12 = 1,728 cubes. Use `InstancedMesh` or merged geometry, never 1,728 separate meshes. The solid is a single box with a grid, so it costs almost nothing at any size.
@@ -186,11 +184,11 @@ At every size, a build takes no more than about 8 s at Normal speed. If there ar
 
 *(Rewritten 2026-12-05 for readability.)* The right column (section 2.4) reads top to bottom:
 
-1. **The question** (Predict, Hunt, Composite and Missing side): one short sentence, such as "What is the volume?"
+1. **The question** (Solve, Find, Composite and Missing side): one short sentence, such as "What is the volume?"
 2. **The answer card:** a boxed card with a small label ("Volume"), the number in large type and its unit ("36 cubic units"), and a line of working under it ("4 × 3 × 3", each number in its side's color). Before the answer is known the card is dashed and reads "?", with the formula "l × w × h" under it. When the answer arrives, the highlighter fills the card from left to right.
 3. **The working:** a few steps, each a small label over one big line of math.
 
-Build and Predict:
+Build and Solve:
 
 | When | Shown (example 4 × 3 × 3) |
 |---|---|
@@ -205,7 +203,7 @@ Without an animation (for example, after a side changes), everything updates at 
 
 ## 4. Modes
 
-The mode tabs are Build, Predict, Hunt and Missing side. Keys 1 to 4 switch between them. The Composite switch beside them (key J) turns Build, Predict and Missing side into their composite versions (section 4.4). *(Changed 2026-12-05: Composite was the fourth of five tabs.)* Each mode keeps its own box when you switch away and come back. Changing modes crossfades both columns (150 ms) and eases the stage to the new shape.
+The mode tabs are Build, Solve, Find and Missing side. *(Renamed 2026-12-05 from Predict and Hunt, so the tabs say the class is working it out. The code, saved settings and `?mode=predict` / `?mode=hunt` keep the old names.)* Keys 1 to 4 switch between them. The Composite switch beside them (key J) turns Build, Solve and Missing side into their composite versions (section 4.4). *(Changed 2026-12-05: Composite was the fourth of five tabs.)* Each mode keeps its own box when you switch away and come back. Changing modes crossfades both columns (150 ms) and eases the stage to the new shape.
 
 ### 4.1 Build (explore)
 
@@ -227,7 +225,7 @@ The mode tabs are Build, Predict, Hunt and Missing side. Keys 1 to 4 switch betw
   - At least one cube always stays. Each cut is one step: **Undo** (key Z) puts back the last cut, and **Put back** puts every cube back. Changing a side keeps the cuts that still fit; Build, Reset and Random box clear them.
   - The volume counts what's left: the card's working reads "4 × 3 × 3 − 7" and the card 29. The Base and Layers steps hide while cubes are out, since the layers aren't whole. Hidden cubes counts the cubes still there.
 
-### 4.2 Predict (predict and reveal)
+### 4.2 Solve (predict and reveal)
 
 - **Random box** picks a new box. A difficulty menu sets the size: up to 5, up to 8, up to 12, or Big (13 to 50, so it shows as a solid, for estimating and using the formula).
 - **Hide** has two settings:
@@ -238,7 +236,7 @@ The mode tabs are Build, Predict, Hunt and Missing side. Keys 1 to 4 switch betw
 - **Timer:** the choices are 15, 30 or 60 seconds (default 30). A stopwatch sits in the page's bottom-right corner, well below the volume and the working *(moved 2026-12-05 from the stage's top left)*: a crown and side button on top, one segment per second around its face, and the time in the middle as a clock ("0:30"). Segments go out one by one, clockwise from the top. The last 5 seconds turn coral, with a soft tick each second, and a chime plays at zero. The timer doesn't reveal the answer by itself. *(Changed 2026-12-05: a plain ring with "30" in the top right read like a measurement next to the volume. Fixed the same day: each second used to blink white; now each segment fades out over a fixed track.)* Settings can hide the timer.
 - **Reveal:** the box rebuilds with the full build animation while the card counts the cubes, the working appears, and the highlighter fills the card.
 
-### 4.3 Hunt (same-volume hunt)
+### 4.3 Find (same-volume hunt)
 
 - The teacher sets a target volume with the + and − buttons or by typing, from 1 to 1,000. Quick picks: 12, 24, 36, 48, 60 and 64. The default is 24.
 - Turned boxes count as the same box: 2 × 3 × 4, 4 × 3 × 2 and 3 × 2 × 4 are one box. Compare sorted side lengths.
@@ -250,12 +248,13 @@ The mode tabs are Build, Predict, Hunt and Missing side. Keys 1 to 4 switch betw
 - **Progress:** "3 of 6 found", in large type above the result. The total counts every box whose sides are all 100 or less, so long boxes like 1 × 1 × 24 count.
 - **Show the rest:** adds the missing boxes to the shelf in outline only, so they read as not found by the class.
 - Clicking a box on the shelf shows it large on the stage.
-- **New hunt** clears the shelf.
+- **Start over** *(was "New hunt")* clears the shelf.
+- **Hide** *(added 2026-12-05, key H)*: Nothing or How many. How many shows "3 of ? found", so the class doesn't know how many boxes are left to find.
 - If the shelf has more boxes than fit, it scrolls up and down smoothly. It never shrinks the pictures.
 
 ### 4.4 Composite (boxes joined or cut out)
 
-*Rewritten 2026-12-05.* Composite is a switch beside the mode tabs (key J), not a mode. It works in Build, Predict and Missing side (Hunt has no composite version). Each keeps its own composite shape. The shape logic (placing, checking, random shapes) is in `js/composite.js`; the panels are in `js/modes/composite.js`.
+*Rewritten 2026-12-05.* Composite is a switch beside the mode tabs (key J), not a mode. It works in Build, Solve and Missing side (Find has no composite version). Each keeps its own composite shape. The shape logic (placing, checking, random shapes) is in `js/composite.js`; the panels are in `js/modes/composite.js`.
 
 **Shapes**
 
@@ -264,7 +263,7 @@ The mode tabs are Build, Predict, Hunt and Missing side. Keys 1 to 4 switch betw
 - **Cut out:** the box is taken out of A, flush with the side it's on and with A's top, so the notch shows from above. The space in front of a notch stays clear, so no other box covers it up. The working subtracts it: [A] 6 × 4 × 3 = 72, [B] − 2 × 2 × 3 = 12, total 60. A cut-out can match A along one side at most, so it always leaves a real notch, not a smaller plain box. The piece taken away shows as a see-through ghost in its notch.
 - Sides are 1 to 100. If any side of any box is more than 12, every box is drawn as a solid, so they always match.
 - Box A uses the box colors, B the partner colors and C the third colors, each with a large A, B or C tag on the stage.
-- **Split / Join** (key L): B and C slide away from A along the side they join, or a cut-out lifts out of its notch, and back, in a smooth 0.5 s move.
+- **Split / Join** (key L): B and C slide away from A along the side they join, or a cut-out lifts out of its notch, and back, in a smooth 0.5 s move. *(Changed 2026-12-05: in Build, Solve and Missing side alike. Reveal joins the shape first.)*
 - **Right column:** the question "What is the total volume?", then a Total card ("48 cubic units", with "24 + 24" or "72 − 12" under it), then one line per box with its chip. A build shows each line as its box lands, then fills the Total card.
 
 **Composite Build**
@@ -272,23 +271,26 @@ The mode tabs are Build, Predict, Hunt and Missing side. Keys 1 to 4 switch betw
 - Tabs for A, B and C pick the box to edit; "+ C" adds a third box and Remove C takes it away. Under the tabs: the box's sides, Join or Cut out, which box it joins, the side, and where along the side.
 - **Random shape** (key R) deals a random shape; **Reset** goes back to A = 4 × 3 × 2 and B = 2 × 3 × 4 on A's right.
 - **Build** builds A, then each joined box as the one before lands, then each cut-out: its cubes take its own color, then turn to a ghost, taken away.
+- **Hide** *(added 2026-12-05, key H)*: Nothing, Total or All. Total puts "?" in the Total card; All also puts "?" in every box's volume, keeping the sides.
 
-**Composite Predict and Missing side**
+**Composite Solve and Missing side**
 
-- **New shape** (key R) deals a random shape: 2 boxes, 3 boxes, Cut out, or Mix. Difficulty is up to 5, up to 8, up to 12 or Big, as in Predict. A new difficulty deals a new shape when you come back.
+- **New shape** (key R) deals a random shape: 2 boxes, 3 boxes, Cut out, or Mix. Difficulty is up to 5, up to 8, up to 12 or Big, as in Solve. A new difficulty deals a new shape when you come back.
 - Random shapes never hide a box: from the start view, each box (and each notch) must show at least 35% of its top, front and right faces, weighted by area. This is checked by stepping a ray from points on each face toward the camera (`visibleShares` and `clearView` in `composite.js`).
-- **Predict** works as in section 4.2, with the timer: Reveal builds the shape and fills in the lines.
+- **Solve** works as in section 4.2, with the timer: Reveal builds the shape and fills in the lines.
   - **Hide** *(added 2026-12-05, key H)*: Total only (the boxes' lines show their sides, every volume "?") or Everything (the boxes' lines fold away, leaving the question and the "?" total). Composite shapes have no side labels, so the lines gave the sides away; with Everything the class counts from the picture. Reveal brings each line back as its box lands.
 - **Missing side:** the total and every side but one are given; the missing side shows "?" in its box's line. Reveal builds that box again, works out its volume from the total, then the side from its volume.
+  - **Hide** *(added 2026-12-05, key H)*: Nothing, Answer or All. Answer shows the working but keeps "?" for the side; All keeps the working folded away too.
 
 ### 4.5 Missing side
 
 - The app shows a volume and two side lengths. The third side is "?".
 - **Which side is missing:** Length, Width, Height or Random. The default is Height.
-- **New problem** makes a random problem using the Predict difficulty setting. The teacher can also set a problem by hand by setting all three sides, then hiding one.
+- **New problem** makes a random problem using the Solve difficulty setting. The teacher can also set a problem by hand by setting all three sides, then hiding one.
 - **Before the reveal,** the stage shows one slice, the face made by the two known sides (for a missing height, that's the base layer). An arrow with a "?" points along the missing direction. It always runs from the slice past the outline of the box on screen, at least 110 px beyond it, with the "?" beside the part outside, so the box never hides it, even seen from nearly straight above. It fades out only within about 3° of pointing straight at the class, where it can't show a direction. *(Changed 2026-12-05: it had a fixed length, so from above it lay on top of the slice.)* No outline of the full box is shown, so students can't count to the answer.
 - **Reveal:** slices stack along the missing direction while a counter climbs (12, 24, 36) until it reaches the volume. In solid mode, the shape grows smoothly and the counter ticks at each unit line.
 - **Right column** *(rewritten 2026-12-05)*: the question names the missing side in its color ("What is the height?"), then a Volume card ("36 cubic units", the given), then the answer card ("Height", reading "?" until the reveal ends). The working appears during the reveal: "Base: 4 × 3 = 12" ("One layer" when the missing side is the length or width), "Skip count: 12, 24, 36" (past five numbers, "12, 24, 36, … 96"), then "Divide: 36 ÷ 12 = 3", and the answer card fills with "3 units". The "?" arrow on the stage takes the missing side's color. Picking the chosen side again hides it again, for another try.
+- **Hide** *(added 2026-12-05, key H)*: Nothing, Answer or All. Answer runs the reveal and the working but leaves the answer card at "?" (and the side's label on the stage), so the class finishes the division; All also keeps the working folded away. H switches between Nothing and the last hiding choice.
 
 ---
 
@@ -298,7 +300,7 @@ The mode tabs are Build, Predict, Hunt and Missing side. Keys 1 to 4 switch betw
 - Typing changes the box when you press Enter or click away from the field. Values must be whole numbers from 1 to 100. Anything else shows a short line under the field, "Use 1 to 100," and the box keeps its old value until a valid number is entered.
 - Holding a + or − button repeats it after a short delay, then speeds up, so getting from 12 to 60 is quick.
 - The −, number and + sit together in one rounded control, 44 px tall with 24 px numbers at 1920 px wide. It fits three digits. *(Changed 2026-12-04 from 64 px tall with 40 px numbers, in the redesign, and 2026-12-05 from 21 px.)* A small dot in the side's color sits before each label.
-- When a side is hidden (Predict with Hide set to *Everything*, or the missing side in Missing side), its field shows "?" and its − and + buttons are locked until Reveal. *(Decided 2026-12-04, so the fields can't give the answer away.)*
+- When a side is hidden (Solve with Hide set to *Everything*, or the missing side in Missing side), its field shows "?" and its − and + buttons are locked until Reveal. *(Decided 2026-12-04, so the fields can't give the answer away.)*
 
 ---
 
@@ -325,10 +327,10 @@ One cube always equals one cubic unit of the chosen kind. The setting applies to
 
 | Key | Action |
 |---|---|
-| Space | Build, or Reveal in Predict and Missing side, or Check in Hunt *(Check added 2026-12-05)* |
+| Space | Build, or Reveal in Solve and Missing side, or Check in Find *(Check added 2026-12-05)* |
 | P | Pause or play a running build or reveal |
-| H | Hide or show: the volume and working (Build), the numbers (Predict), or the boxes' lines (Composite Predict) *(Build and Composite added 2026-12-05)* |
-| L | Separate or join layers (Build); Split or Join (Composite) |
+| H | Hide or show, in every mode: the volume and working (Build), the numbers (Solve), how many there are (Find), the answer (Missing side), the total (Composite Build) or the boxes' lines (Composite Solve) *(every mode by 2026-12-05)* |
+| L | Separate or join layers (Build); Split or Join (Composite, in Build, Solve and Missing side) |
 | X | Hidden cubes on or off (Build) |
 | Shift+X | Lock the hidden cubes while the box turns (Build) *(added 2026-12-05)* |
 | K | Chisel on or off (Build) *(added 2026-12-05)* |
@@ -340,8 +342,8 @@ One cube always equals one cubic unit of the chosen kind. The setting applies to
 | 0 | Start view |
 | 1 to 4 | Switch mode *(was 1 to 5 until Composite became a switch, 2026-12-05)* |
 | J | Composite on or off *(added 2026-12-05)* |
-| R | Random box (Build and Predict), Random shape or New shape (Composite), or New problem (Missing side) |
-| T | Start or stop the timer (Predict) |
+| R | Random box (Build and Solve), Random shape or New shape (Composite), or New problem (Missing side) |
+| T | Start or stop the timer (Solve) |
 | C | Next box colors (Shift+C goes back) |
 | B | Next cube style: Smooth, Snap, Mixed, Worn, Pixel, Wood, Patterns (Shift+B goes back) *(added 2026-12-05)* |
 | D | Light or dark |
@@ -354,7 +356,7 @@ Shortcuts do nothing while a number field has the focus, so typing a number neve
 ### Sounds
 
 - Make every sound with the Web Audio API, so the app has no audio files.
-- Sounds include a soft click as cubes land, a soft thump when a whole layer drops, a gentle chime on a reveal and on a correct Hunt answer, a soft low tone on a wrong Hunt answer, and ticks in the last 5 seconds of the timer.
+- Sounds include a soft click as cubes land, a soft thump when a whole layer drops, a gentle chime on a reveal and on a correct Find answer, a soft low tone on a wrong Find answer, and ticks in the last 5 seconds of the timer.
 - In solid mode, a gentle rising tone plays while the solid grows, in place of clicks.
 - The chisel makes a soft click when it takes cubes out, and the soft low tone when it can't (the last cube always stays).
 - Limit clicks to about 12 per second, so building never sounds like a buzz.
@@ -366,7 +368,7 @@ A Slow, Normal or Fast setting at the bottom of the left column, as described in
 
 ### Remembered settings
 
-Save units, speed, mute, Auto or Solid, light or dark, the background, the box colors and your own colors, the cube style *(added 2026-12-05)*, whether the timer shows, the side labels (Show, Lines only or Hide) and their line thickness, which way the layers go, the last mode and whether Composite is on, in `localStorage`. Nothing else is stored. *(The background, own colors, timer, labels, line thickness, layer direction and Composite were added 2026-12-05. An old saved "composite" mode opens as Build with Composite on.)*
+Save units, speed, mute, Auto or Solid, light or dark, the background, the box colors, the cube style *(added 2026-12-05)*, whether the timer shows, the side labels (Show, Lines only, On solids or Hide) and their line thickness, which way the layers go, the last mode and whether Composite is on, in `localStorage`. Nothing else is stored. *(The background, timer, labels, line thickness, layer direction and Composite were added 2026-12-05. An old saved "composite" mode opens as Build with Composite on.)*
 
 ---
 
@@ -385,7 +387,7 @@ volume-builder/
   js/anim.js            the one animation engine: easing, tweens, frame loop, and the playback clock Pause stops
   js/shading.js         palettes, face colors, crisp edge lines and cube styles, shared by cubes and solid
   js/block-tiles.js     the small cube-style pictures in Settings (added 2026-12-05)
-  js/color.js           layer gradients in OKLCH, for layer palettes and your own colors (added 2026-12-05)
+  js/color.js           layer gradients in OKLCH, for the layer palettes (added 2026-12-05)
   js/composite.js       composite shapes: placing, checking, cut-outs, random shapes, what the class can see (added 2026-12-05)
   js/cubes.js           instanced cube rendering and cube build animation, hidden cubes, picking a cube for the chisel
   js/solid.js           solid prism, grid shader, solid build animation
@@ -395,7 +397,7 @@ volume-builder/
   js/modes/build.js
   js/modes/predict.js
   js/modes/hunt.js
-  js/modes/composite.js the composite panels for Build, Predict and Missing side
+  js/modes/composite.js the composite panels for Build, Solve and Missing side
   js/modes/missing.js
   tools/stamp.mjs       run before every push: stamps ?v=<time> on the CSS, main.js and every module in the import map, so a browser never mixes a new page with old cached files (GitHub Pages caches for 10 minutes). Added 2026-12-05 after the teacher saw a half-updated page
   vendor/three/         one pinned Three.js release, loaded through an import map (the app's own `turn.js` replaced OrbitControls 2026-12-05, so no addons are needed)
@@ -445,7 +447,7 @@ Write it in plain language for a tech novice or intermediate user. Use short num
 
 ## 10. Done when
 
-*Checked 2026-12-05 (Phase 5) in headless Chrome on the GPU, unless noted, and checked again 2026-12-05 after the Settings, Composite and Chisel round, with the composite versions of Build, Predict and Missing side added to every check. PLAN.md has the numbers.*
+*Checked 2026-12-05 (Phase 5) in headless Chrome on the GPU, unless noted, and checked again 2026-12-05 after the Settings, Composite and Chisel round, with the composite versions of Build, Solve and Missing side added to every check. PLAN.md has the numbers.*
 
 - [x] All four modes and the three composite versions work, using only the mouse and only the keyboard.
 - [x] `node --test tests/` passes, including:
@@ -474,6 +476,6 @@ Write it in plain language for a tech novice or intermediate user. Use short num
 - Student devices, accounts, saving class results, or any AI features
 - Free building cube by cube (the chisel only takes cubes away)
 - Shapes with more than three boxes, or a cut-out from B or C
-- Composite Hunt
+- Composite Find
 - Showing a second way to split the same composite shape (a good idea for later)
 - Languages other than English

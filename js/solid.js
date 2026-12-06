@@ -153,7 +153,8 @@ const fragmentShader = /* glsl */ `
     uv += 0.5;
     float px = 1.0 / max(max(across.x, across.y), 1e-4);
     float layer = dot(cell, uBandDir) + floor(dot(uOffset, uBandDir) + 0.5);
-    own = blockBase(own, vNormal, cell);
+    vec3 seen = uWall > 0.5 ? -vNormal : vNormal; // a notch's walls are seen from inside
+    own = blockBase(own, seen, cell);
 
     vec3 col = mix(own, faceColor(uAccent, vNormal, heightT(vY, uTop, 0.0)), uAccentMix);
     vec3 edge = mix(uColors[${EDGE}], uAccent[${EDGE}], uAccentMix);
@@ -162,7 +163,7 @@ const fragmentShader = /* glsl */ `
       edge = blockEdge(edge, col);
       sideLo = edge;
     }
-    col = blockDetail(col, vNormal, uv, p, cell, layer, px);
+    col = blockDetail(col, seen, uv, p, cell, layer, px);
     float grid = max(gridAxis(c.x, across.x), gridAxis(c.y, across.y));
     // Dark theme edges are light, so on a pale face (the lit top) the grid
     // switches to the darker side color to stay visible.
@@ -222,6 +223,7 @@ export class SolidBox {
         uHostSize: { value: new THREE.Vector3(1, 1, 1) },
         uBlock: { value: 0 },
         uNatural: { value: 1 },
+        uRealStud: { value: 0 },
       },
       blending: THREE.NoBlending,
       side: wall ? THREE.BackSide : THREE.FrontSide,

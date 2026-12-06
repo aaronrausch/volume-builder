@@ -9,13 +9,13 @@ Volume Builder is a projector tool for teaching the volume of boxes (rectangular
 **The four modes**
 
 - **Build:** set the length, width and height, then watch the box build itself. Random box and Reset pick a new box, and the Chisel takes cubes out.
-- **Predict:** the class works out the volume first, then you reveal it. There is an optional timer.
-- **Hunt:** find every box with a given volume (for example, every box that holds 24 cubes).
+- **Solve:** the class works out the volume first, then you reveal it. There is an optional timer.
+- **Find:** find every box with a given volume (for example, every box that holds 24 cubes).
 - **Missing side:** you know the volume and two sides. Find the third.
 
-**Composite**, the switch beside the modes, turns Build, Predict and Missing side into shapes made of two or three boxes joined together, or a box with a piece cut out.
+**Composite**, the switch beside the modes, turns Build, Solve and Missing side into shapes made of two or three boxes joined together, or a box with a piece cut out.
 
-**Help:** Settings in the app (the button with two sliders, at the top right) has a link to a plain help page with every keyboard shortcut. It's also at [aaronrausch.github.io/volume-builder/help.html](https://aaronrausch.github.io/volume-builder/help.html).
+**Help:** the "?" button at the top right opens a plain help page with every keyboard shortcut. It's also at [aaronrausch.github.io/volume-builder/help.html](https://aaronrausch.github.io/volume-builder/help.html).
 
 ---
 
@@ -66,7 +66,7 @@ This works without the internet, so it is also a backup if the school network bl
 - **Full screen gives the biggest picture.** Press **F11** on Windows, or **Control + Command + F** on a Mac.
 - Everything scales to fit the window. It is designed for 1920 × 1080 and also works at 1280 × 720 and 1024 × 768.
 - In a bright room, press **D** for light mode. Press **C** to try other box colors.
-- The button with two sliders at the top right opens **Settings**: a background, box colors (some give every layer its own color), the cubes' style (snap cubes, mixed or worn snap cubes, pixel, wood or a pattern per layer; or press **B**), your own color for each layer, and switches for the timer, the sounds and the side labels (with their numbers, lines only, or none, and thin, medium or thick lines).
+- The button with two sliders at the top right opens **Settings**: a background, box colors (some give every layer its own color), the cubes' style (snap cubes, mixed or worn snap cubes, pixel, wood or a pattern per layer; or press **B**), and switches for the timer, the sounds and the side labels (with their numbers, lines only, numbers only once the box turns solid, or none, and thin, medium or thick lines). Grayscale, the last box colors, runs from charcoal at the bottom to white at the top.
 - Drag the box to turn it any way, even upside down. Press **U** (or the button beside the views) to stand it upright again.
 - Press **P** to pause a build mid-way and talk about it, and **P** again to go on.
 - The app remembers your units, speed, sound, colors, cube style, background, light or dark, your Settings choices and the last mode, in this browser on this computer.
@@ -78,12 +78,12 @@ The limits live at the top of `js/config.js`. Open it in any text editor, or on 
 ```js
 export const CUBE_LIMIT = 12;   // Up to this many per side, the box is drawn as separate cubes
 export const MAX_SIDE = 100;    // Largest side the controls allow
-export const HUNT_MAX = 1000;   // Largest Hunt target volume
+export const HUNT_MAX = 1000;   // Largest Find target volume
 ```
 
 - `CUBE_LIMIT`: boxes with every side at or under this number are drawn as separate cubes. A box with a bigger side is drawn as a solid with a grid on it. Bigger numbers mean many more cubes to draw, so older laptops may slow down. 12 is the tested value.
 - `MAX_SIDE`: the largest number a side can be.
-- `HUNT_MAX`: the largest volume Hunt will accept.
+- `HUNT_MAX`: the largest volume Find will accept.
 
 Change only the number, keep the semicolon, and save. If you edited the file on your computer, upload it again (see **Update it later**).
 
@@ -93,9 +93,9 @@ Press **?** in the app to see these on screen.
 
 | Key | What it does |
 |---|---|
-| Space | Build, or Reveal (Predict, Missing side), or Check (Hunt) |
+| Space | Build, or Reveal (Solve, Missing side), or Check (Find) |
 | P | Pause or play a build or reveal |
-| H | Hide or show the volume and working (Build), the numbers (Predict), or the boxes' lines (Composite Predict) |
+| H | Hide or show the answer, in every mode (in Find, how many boxes there are) |
 | L | Separate or join the layers (Build); Split or Join (Composite) |
 | X | Show or hide the hidden cubes (Build) |
 | Shift + X | Lock the hidden cubes, so you can turn the box and see them (Build) |
@@ -109,7 +109,7 @@ Press **?** in the app to see these on screen.
 | 1 to 4 | Switch mode |
 | J | Composite on or off |
 | R | Random box, Random shape or New shape, or New problem (Missing side) |
-| T | Start or stop the timer (Predict) |
+| T | Start or stop the timer (Solve) |
 | C | Next box colors (Shift + C goes back) |
 | B | Next cube style: snap cubes, pixel, wood… (Shift + B goes back) |
 | D | Light or dark |
@@ -145,10 +145,10 @@ js/cubes.js           the separate cubes, how they build, hidden cubes and the c
 js/solid.js           the solid box with its grid, for big sizes
 js/shading.js         box colors, crisp edges and the cube styles
 js/block-tiles.js     the little cube-style pictures in Settings
-js/color.js           the smooth color steps for layer colors and your own colors
+js/color.js           the smooth color steps for the layer colors
 js/composite.js       composite shapes: where each box goes, cut-outs, random shapes
 js/anim.js            easing, timing and the clock that Pause stops
-js/math.js            the math (volume, Hunt's boxes, missing side), with no drawing
+js/math.js            the math (volume, Find's boxes, missing side), with no drawing
 js/ui.js              number boxes, cards and the working on the right
 js/sound.js           every sound (made in code, no audio files)
 tools/stamp.mjs       run before each update: gives every file a fresh version, so browsers never mix old and new

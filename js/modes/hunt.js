@@ -9,7 +9,7 @@
 import { START_VIEW, HUNT_MAX, SPEEDS, DURATION } from '../config.js';
 import { projectPoint, boxesWithVolume, sameBox, sortedSides, volume, boxText, formatNumber } from '../math.js';
 import { reducedMotion } from '../anim.js';
-import { h, stepper, readSides, createReadout, flip, prompt, DIMS, CSS_EASE } from '../ui.js';
+import { h, stepper, readSides, createReadout, flip, prompt, initSegmented, DIMS, CSS_EASE } from '../ui.js';
 import * as sound from '../sound.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -21,6 +21,18 @@ export function createHuntMode({ stage, controls, out, getSpeed, getUnits, worst
   const picks = [...controls.querySelectorAll('.picks .btn')];
   const sidesBox = controls.querySelector('[data-sides="hunt"]');
   const checkBtn = controls.querySelector('[data-action="check"]');
+  // Hide: Nothing, or How many (the class doesn't know how many boxes there
+  // are to find: "3 of ? found"). H hides or shows.
+  const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'none', (value) => {
+    hideSeg.set(value);
+    r.veil(value === 'count' ? ['total'] : []);
+  });
+  const toggleHide = () => {
+    if (!active) return;
+    const next = hideSeg.value === 'none' ? 'count' : 'none';
+    hideSeg.set(next);
+    r.veil(next === 'count' ? ['total'] : []);
+  };
 
   // ---------- The right column ----------
 
@@ -40,7 +52,7 @@ export function createHuntMode({ stage, controls, out, getSpeed, getUnits, worst
   const progress = h('p', { class: 'progress' }, counting);
   const shelf = h('div', { class: 'shelf', role: 'list', 'aria-label': 'Found' });
   const restBtn = h('button', { class: 'btn', 'aria-pressed': 'false' }, 'Show the rest');
-  const newBtn = h('button', { class: 'btn' }, 'New hunt');
+  const newBtn = h('button', { class: 'btn' }, 'Start over');
   out.append(
     prompt('Find every box with volume ', h('span', { class: 'pill' }, r.num('goal')), '.'),
     progress, result, shelf, h('div', { class: 'row' }, restBtn, newBtn));
@@ -328,7 +340,7 @@ export function createHuntMode({ stage, controls, out, getSpeed, getUnits, worst
       quiet(); // the last result was about another box
       showBox();
     },
-    keys: { ' ': check },
+    keys: { ' ': check, h: toggleHide },
     setUnits: r.refresh,
   };
 }

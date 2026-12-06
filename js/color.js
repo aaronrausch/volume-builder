@@ -132,9 +132,9 @@ const DEFAULT_STEP = { L: 0.03, C: 0, h: -14 };
 // One pick: the other layers drift lighter and round the color wheel from it
 const SINGLE_STEP = { L: 0.022, C: 0, h: 20 };
 
-// The color of every layer, bottom first, from the teacher's picks (a hex
-// color or null for each layer). Layers between two picks blend from one to
-// the other; layers beyond the picks carry on the same way, gently.
+// The color of every layer, bottom first, from picks (a hex color or null
+// for each layer). Layers between two picks blend from one to the other;
+// layers beyond the picks carry on the same way, gently.
 export function autoLayers(picks = [], count = LAYER_COUNT) {
   const pins = [];
   for (let i = 0; i < count; i++) if (isHex(picks[i])) pins.push({ i, c: toOklch(picks[i]), hex: picks[i].toUpperCase() });
@@ -195,14 +195,3 @@ export function meanHue(colors) {
   }
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
-
-// How much of the color wheel the colorful ones cover, in degrees
-export function hueSpread(colors) {
-  const hues = colors.filter((c) => c.C >= 0.04).map((c) => c.h).sort((a, b) => a - b);
-  if (hues.length < 2) return 0;
-  let gap = 360 - hues[hues.length - 1] + hues[0];
-  for (let i = 1; i < hues.length; i++) gap = Math.max(gap, hues[i] - hues[i - 1]);
-  return 360 - gap;
-}
-
-export const meanChroma = (colors) => colors.reduce((sum, c) => sum + c.C, 0) / Math.max(colors.length, 1);

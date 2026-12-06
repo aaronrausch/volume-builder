@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { PALETTES, ROLE_COLORS, PAPER, INK, BACKGROUNDS } from './config.js';
-import { LAYER_COUNT, autoLayers, spreadLayers, layerFaces, toOklch, meanHue, hueSpread, meanChroma, hueStep } from './color.js';
+import { LAYER_COUNT, spreadLayers, layerFaces } from './color.js';
 
 export const STOPS = LAYER_COUNT; // colors up each face, from the bottom layer to the top
 
@@ -30,48 +30,14 @@ function lighten(set) {
 
 // ---------- Palettes ----------
 
-// Layer palettes are built into faces once; Your own is rebuilt when the
-// teacher picks a color.
+// Layer palettes are built into faces once
 const built = new Map();
-let ownPicks = [];
-export function setOwnColors(picks) {
-  ownPicks = [...picks];
-  built.delete('custom');
-}
-// Your own colors for every layer, picked or worked out, bottom first
-export const ownLayers = () => autoLayers(ownPicks);
-
-// The accent and partner for a set of layer colors: far round the wheel from
-// them, or pearl and gold when the layers already cover most of it
-const ROLE_HUES = Object.fromEntries(['pink', 'cyan', 'gold', 'sky', 'lime', 'coral'].map((r) => [r, toOklch(ROLE_COLORS[r].dark.front[1]).h]));
-function rolesFor(fronts) {
-  const colors = fronts.map(toOklch);
-  if (meanChroma(colors) < 0.04) return { accent: 'pink', partner: 'gold', third: 'lime' };
-  if (hueSpread(colors) > 150) return { accent: 'pearl', partner: 'gold', third: 'sky' };
-  const m = meanHue(colors);
-  const far = (names) => names.reduce((best, n) => (Math.abs(hueStep(m, ROLE_HUES[n])) > Math.abs(hueStep(m, ROLE_HUES[best])) ? n : best));
-  const accent = far(['pink', 'cyan', 'gold']);
-  const partner = far(['gold', 'sky', 'pink', 'cyan'].filter((n) => n !== accent));
-  // Box C: far from the layers and from B
-  const third = ['lime', 'coral', 'sky', 'pink'].filter((n) => n !== accent && n !== partner)
-    .reduce((best, n) => {
-      const score = (r) => Math.min(Math.abs(hueStep(m, ROLE_HUES[r])), Math.abs(hueStep(ROLE_HUES[partner], ROLE_HUES[r])));
-      return score(n) > score(best) ? n : best;
-    });
-  return { accent, partner, third };
-}
 
 function paletteDef(name) {
   const key = PALETTES[name] ? name : 'ocean';
   if (built.has(key)) return built.get(key);
   const p = PALETTES[key];
-  let def = p;
-  if (p.own) {
-    const fronts = autoLayers(ownPicks);
-    def = { ...p, dark: layerFaces(fronts), ...rolesFor(fronts) };
-  } else if (p.layers) {
-    def = { ...p, dark: layerFaces(spreadLayers(p.layers)) };
-  }
+  const def = p.layers ? { ...p, dark: layerFaces(spreadLayers(p.layers)) } : p;
   built.set(key, def);
   return def;
 }
@@ -89,10 +55,10 @@ export function resolveSet(theme, palette, role) {
 
 // How the layers take their colors, for the box's own color only:
 // 0 a smooth run up each face, 1 spread (each layer one color, stretched over
-// the box), 2 stacked (layer 1 the first color, layer 2 the next...)
+// the box)
 export function bandMode(palette, role) {
   if (role !== 'normal') return 0;
-  return { spread: 1, stack: 2 }[paletteDef(palette).bands] ?? 0;
+  return paletteDef(palette).bands === 'spread' ? 1 : 0;
 }
 
 // The floor glow under each box: its accent's glow
@@ -174,21 +140,22 @@ export const FACE_GLSL = /* glsl */ `
     return mix(c[first + i], c[first + i + 1], x - float(i));
   }
 
+  // Top, front or side; a surface between front and side (a snap cube's
+  // round stud) blends the two
   vec3 faceColor(vec3 c[${3 * STOPS + 1}], vec3 n, float t) {
     vec3 a = abs(n);
     if (a.y > 0.5) return ramp(c, 0, t);
-    if (a.z > 0.5) return ramp(c, STOPS, t);
-    return ramp(c, 2 * STOPS, t);
+    if (a.z > 0.999) return ramp(c, STOPS, t);
+    if (a.x > 0.999) return ramp(c, 2 * STOPS, t);
+    return mix(ramp(c, 2 * STOPS, t), ramp(c, STOPS, t), a.z / max(a.x + a.z, 1e-4));
   }
 
   // How far up the shape a point is, 0 at the floor and 1 at the top. With
-  // bands, a whole layer takes one color: spread (1) stretches the colors
-  // over the layers; stacked (2) gives layer k the k-th color while there
-  // are enough to go round, and spreads them on taller shapes.
+  // bands, a whole layer takes one color, the colors stretched over the
+  // layers.
   float heightT(float y, float top, float bands) {
     if (bands > 0.5) {
       float layer = clamp(floor(y - 1e-3), 0.0, max(top - 1.0, 0.0));
-      if (bands > 1.5 && top < float(STOPS) + 0.5) return layer / float(STOPS - 1);
       return layer / max(top - 1.0, 1.0);
     }
     return clamp(y / top, 0.0, 1.0);
@@ -223,6 +190,7 @@ export const BLOCK_STYLES = ['smooth', 'snap', 'mixed', 'worn', 'pixel', 'wood',
 export const BLOCK_GLSL = /* glsl */ `
   uniform float uBlock;
   uniform float uNatural;
+  uniform float uRealStud;  // 1: the cubes draw snap studs as real shapes; 0: the solid paints them
 
   float hash13(vec3 p) {
     p = fract(p * 0.1031);
@@ -246,8 +214,82 @@ export const BLOCK_GLSL = /* glsl */ `
   // a darker side
   vec3 litFace(vec3 c, vec3 n) {
     if (abs(n.y) > 0.5) return n.y > 0.0 ? mix(c, vec3(1.0), 0.14) : c * 0.55;
-    if (abs(n.z) > 0.5) return c * 0.9;
-    return c * 0.72;
+    float w = abs(n.z) / max(abs(n.x) + abs(n.z), 1e-4);
+    return c * mix(0.72, 0.9, w);
+  }
+
+  // How bright a surface facing m is, the way the faces are lit: top 1.14,
+  // front 0.9, side 0.72, underneath 0.55
+  float faceLight(vec3 m) {
+    float ax = abs(m.x);
+    float az = abs(m.z);
+    float sideways = mix(0.72, 0.9, az / max(ax + az, 1e-4));
+    return mix(sideways, m.y > 0.0 ? 1.14 : 0.55, abs(m.y));
+  }
+
+  // The camera looks this way (the stage's camera is orthographic)
+  vec3 viewDir() {
+    return -normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
+  }
+
+  // A face's own directions, matching the cube's uv: T along u, B along v
+  void faceAxes(vec3 n, out vec3 T, out vec3 B) {
+    if (abs(n.y) > 0.5) { T = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 0.0, -sign(n.y)); }
+    else if (abs(n.z) > 0.5) { T = vec3(sign(n.z), 0.0, 0.0); B = vec3(0.0, 1.0, 0.0); }
+    else { T = vec3(0.0, 0.0, -sign(n.x)); B = vec3(0.0, 1.0, 0.0); }
+  }
+
+  // ---- Snap cube faces with depth ----
+  // Each side has a raised rim, a shallow panel inside it, and a hole in the
+  // panel (square on the sides, round underneath). A pixel follows the view
+  // into the face to find what it really sees there, so the walls shift as
+  // the box turns.
+  const float RIM = 0.4;      // the panel's half-width (the rim is the rest)
+  const float PANEL = 0.05;   // how deep the panel sits
+  const float HOLE = 0.13;    // the square hole's half-width
+  const float HOLE_R = 0.2;   // the round hole's radius
+  const float DEEP = 0.32;    // how deep a hole goes
+
+  // Down a well (|q| < h, square or round) from q, moving k across per unit
+  // of depth, as far as d: the depth where it meets a wall, and that wall's
+  // direction in the face (zero when it reaches the bottom first)
+  float well(vec2 q, vec2 k, float h, float d, bool circle, out vec2 wall) {
+    wall = vec2(0.0);
+    float s = d;
+    if (circle) {
+      float a = dot(k, k);
+      if (a > 1e-6) {
+        float b = dot(q, k);
+        float c = dot(q, q) - h * h;
+        float t = (-b + sqrt(max(b * b - a * c, 0.0))) / a;
+        if (t < s) { s = t; wall = -normalize(q + k * t); }
+      }
+    } else {
+      if (abs(k.x) > 1e-6) {
+        float t = (sign(k.x) * h - q.x) / k.x;
+        if (t < s) { s = t; wall = vec2(-sign(k.x), 0.0); }
+      }
+      if (abs(k.y) > 1e-6) {
+        float t = (sign(k.y) * h - q.y) / k.y;
+        if (t < s) { s = t; wall = vec2(0.0, -sign(k.y)); }
+      }
+    }
+    return s;
+  }
+
+  // How much lighter or darker the face looks at q (from its middle)
+  float relief(vec2 q, vec2 k, vec3 n, vec3 T, vec3 B, bool circle) {
+    if (max(abs(q.x), abs(q.y)) >= RIM) return 1.0;                   // the rim
+    float base = faceLight(n);
+    vec2 wall;
+    float s = well(q, k, RIM, PANEL, false, wall);
+    if (s < PANEL) return faceLight(wall.x * T + wall.y * B + n * 0.15) / base; // the panel's walls
+    vec2 p = q + k * PANEL;
+    bool inHole = circle ? length(p) < HOLE_R : max(abs(p.x), abs(p.y)) < HOLE;
+    if (!inHole) return 0.97;                                         // the panel
+    float t = well(p, k, circle ? HOLE_R : HOLE, DEEP, circle, wall);
+    if (t >= DEEP) return 0.45;                                       // the bottom of the hole
+    return faceLight(wall.x * T + wall.y * B) / base * mix(0.9, 0.55, t / DEEP); // its walls
   }
 
   // A tub of classroom snap cubes
@@ -271,7 +313,12 @@ export const BLOCK_GLSL = /* glsl */ `
   // wood replace the palette on the main box
   vec3 blockBase(vec3 own, vec3 n, vec3 cell) {
     if (uNatural < 0.5) return own;
-    if (uBlock > 1.5 && uBlock < 3.5) return litFace(snapColor(hash13(cell + 17.0)), n);
+    if (uBlock > 1.5 && uBlock < 3.5) {
+      // Softened: the plain classroom colors were loud next to the page
+      vec3 c = snapColor(hash13(cell + 17.0));
+      c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), 0.3);
+      return litFace(mix(c, vec3(0.92), 0.12), n);
+    }
     if (uBlock > 4.5 && uBlock < 5.5) return litFace(MAPLE, n);
     return own;
   }
@@ -292,9 +339,9 @@ export const BLOCK_GLSL = /* glsl */ `
     late *= smoothstep(10.0, 26.0, px);
     float fiber = noise12(vec2(along * 3.0 + h * 9.0, dot(across, vec2(0.7, 0.7)) * 55.0));
     fiber = mix(0.5, fiber, smoothstep(26.0, 60.0, px));
-    vec3 shade = mix(vec3(1.0), vec3(0.8, 0.72, 0.64), late * 0.8);
-    shade *= 0.95 + 0.1 * fiber;
-    shade *= 0.93 + 0.12 * hash13(cell + 5.0);  // each cube a little different
+    vec3 shade = mix(vec3(1.0), vec3(0.86, 0.8, 0.73), late * 0.7);
+    shade *= 0.97 + 0.06 * fiber;
+    shade *= 0.95 + 0.08 * hash13(cell + 5.0);  // each cube a little different
     return shade;
   }
 
@@ -306,6 +353,8 @@ export const BLOCK_GLSL = /* glsl */ `
     float detail = smoothstep(12.0, 26.0, px);
     vec2 q = uv - 0.5;
     vec2 aa = fwidth(uv);
+    vec2 dx = dFdx(uv) * 0.25; // a quarter pixel each way, for the snap faces' four looks
+    vec2 dy = dFdy(uv) * 0.25;
     float w = max(max(aa.x, aa.y), 1e-4);
 
     if (uBlock < 3.5) {
@@ -315,46 +364,46 @@ export const BLOCK_GLSL = /* glsl */ `
       float r = length(q);
       vec3 o = col;
       if (n.y > 0.5) {
+        // The stud: a real shape on the cubes, so here just its shadow; the
+        // solid paints one
         float R = 0.25;
-        float stud = 1.0 - smoothstep(R - w, R + w, r);
-        float shadow = (1.0 - smoothstep(R - w, R + 0.04, length(q + light * 0.05))) * (1.0 - stud);
-        o *= 1.0 - 0.28 * shadow;
+        float stud = uRealStud > 0.5 ? 0.0 : 1.0 - smoothstep(R - w, R + w, r);
+        float shadow = (1.0 - smoothstep(R - w, R + 0.05, length(q + light * 0.06))) * (1.0 - stud);
+        if (uRealStud > 0.5) shadow *= step(R * 0.96, r);
+        o *= 1.0 - 0.2 * shadow;
         float rim = smoothstep(R - 0.07, R - 0.02, r) * stud;
         float lit = dot(q / max(r, 1e-3), light);
         o = mix(o, o * (1.06 + 0.06 * dot(q, light) / R), stud);
         o = mix(o, o * (1.0 + 0.38 * lit), rim);
       } else {
-        // A small square hole (round underneath), dark inside, its lower lip lit
-        vec2 d = abs(q);
-        float hole = n.y < -0.5
-          ? 1.0 - smoothstep(0.2 - w, 0.2 + w, r)
-          : 1.0 - smoothstep(0.13 - w, 0.13 + w, max(d.x, d.y));
-        float lip = smoothstep(-0.13, -0.02, -q.y) * hole;
-        o = mix(o, o * mix(0.32, 0.5, lip), hole);
-        // The rim: lighter along the top, darker along the bottom
-        float m = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-        float band = 1.0 - smoothstep(0.08 - w, 0.08 + w, m);
-        float shade = uv.y > 0.5 && uv.y > max(uv.x, 1.0 - uv.x) ? 1.13 : (uv.y < 0.5 && uv.y < min(uv.x, 1.0 - uv.x) ? 0.84 : 1.0);
-        o = mix(o, o * shade, band);
-        float groove = 1.0 - smoothstep(0.0, w * 1.5, abs(m - 0.08));
-        o *= 1.0 - 0.18 * groove;
+        // The rim, panel and hole, followed into the face. Four looks a
+        // pixel, so the walls' edges stay smooth.
+        vec3 T;
+        vec3 B;
+        faceAxes(n, T, B);
+        vec3 V = viewDir();
+        vec2 k = vec2(dot(V, T), dot(V, B)) / max(-dot(V, n), 0.08);
+        bool circle = n.y < -0.5;
+        float sh = relief(q + dx + dy, k, n, T, B, circle) + relief(q + dx - dy, k, n, T, B, circle)
+                 + relief(q - dx + dy, k, n, T, B, circle) + relief(q - dx - dy, k, n, T, B, circle);
+        o *= sh * 0.25;
       }
       if (uBlock > 2.5) {
         // Worn: faded plastic, rubbed edges, scuffs and fine scratches
         float h = hash13(cell + 29.0);
         float luma = dot(o, vec3(0.2126, 0.7152, 0.0722));
-        o = mix(o, vec3(luma), 0.12 + 0.3 * h);
+        o = mix(o, vec3(luma), 0.08 + 0.18 * h);
         float m = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
         float rub = (1.0 - smoothstep(0.0, 0.14, m)) * smoothstep(0.35, 0.65, noise12(uv * 11.0 + cell.xz * 7.0 + n.xy * 3.0));
-        o = mix(o, mix(o, vec3(0.94), 0.4), rub * 0.6);
+        o = mix(o, mix(o, vec3(0.94), 0.3), rub * 0.45);
         float scuff = smoothstep(0.7, 0.8, noise12(uv * 6.0 + vec2(h * 31.0, dot(n, vec3(5.0, 7.0, 11.0)))));
-        o = mix(o, mix(o, vec3(0.85), 0.2), scuff);
+        o = mix(o, mix(o, vec3(0.85), 0.12), scuff);
         float a = h * 6.2832;
         vec2 s = mat2(cos(a), -sin(a), sin(a), cos(a)) * uv;
         // a few scratches, on about half the cubes
         float scratch = smoothstep(0.88, 0.92, noise12(vec2(s.x * 2.0, s.y * 30.0) + cell.xy * 13.0)) * step(0.5, fract(h * 7.0));
-        o = mix(o, mix(o, vec3(1.0), 0.22), scratch * smoothstep(30.0, 55.0, px));
-        o *= 0.9 + 0.1 * noise12(uv * 3.0 + cell.zy * 5.0); // grime
+        o = mix(o, mix(o, vec3(1.0), 0.14), scratch * smoothstep(30.0, 55.0, px));
+        o *= 0.95 + 0.05 * noise12(uv * 3.0 + cell.zy * 5.0); // grime
       }
       return mix(col, o, detail);
     }
@@ -366,11 +415,11 @@ export const BLOCK_GLSL = /* glsl */ `
       vec2 g = clamp(floor(uv * N), 0.0, N - 1.0);
       float face = dot(n, vec3(1.0, 2.0, 3.0));
       float h = hash13(vec3(g, face) + cell * 13.1);
-      float shade = 0.84 + 0.06 * floor(h * 4.0);
-      if (g.y > N - 1.5 || g.x < 0.5) shade = 1.16;
-      if (g.y < 0.5 || g.x > N - 1.5) shade = 0.7;
-      // A darker pixel here and there
-      if (hash13(vec3(g.yx, face) + cell * 7.7) > 0.9) shade *= 0.86;
+      float shade = 0.92 + 0.035 * floor(h * 4.0);
+      if (g.y > N - 1.5 || g.x < 0.5) shade = 1.07;
+      if (g.y < 0.5 || g.x > N - 1.5) shade = 0.86;
+      // A slightly darker pixel here and there
+      if (hash13(vec3(g.yx, face) + cell * 7.7) > 0.9) shade *= 0.94;
       return mix(col, col * shade, smoothstep(14.0, 30.0, px));
     }
 
@@ -401,7 +450,7 @@ export const BLOCK_GLSL = /* glsl */ `
       mask = 1.0 - smoothstep(0.2 - w * 4.0, 0.2 + w * 4.0, s);             // rings
     }
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    vec3 ink = luma > 0.55 ? col * 0.6 : mix(col, vec3(1.0), 0.42);
+    vec3 ink = luma > 0.55 ? col * 0.82 : mix(col, vec3(1.0), 0.2);
     return mix(col, ink, mask * smoothstep(12.0, 24.0, px));
   }
 

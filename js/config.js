@@ -115,8 +115,7 @@ export const INK = '#0A0D16';
 // Layer palettes give every layer a color of its own. They list a few colors
 // (bottom layer first) that color.js spreads over 12 layers and turns into
 // three faces, or a full set of faces. bands: 'spread' stretches the colors
-// over however many layers the box has; 'stack' gives layer 1 the first
-// color, layer 2 the next, and so on (Your own colors).
+// over however many layers the box has, one color per layer.
 export const PALETTES = {
   ocean: {
     name: 'Ocean',
@@ -165,12 +164,13 @@ export const PALETTES = {
   sea: { name: 'Sea', bands: 'spread', layers: ['#2A3FB8', '#1580C0', '#13A89E', '#5CCB8A'], accent: 'pink', partner: 'gold', third: 'coral' },
   candy: { name: 'Candy', bands: 'spread', layers: ['#E8478F', '#A86AF0', '#4C9CF2', '#3CC7A8'], accent: 'pearl', partner: 'gold', third: 'lime' },
   forest: { name: 'Forest', bands: 'spread', layers: ['#17633F', '#2F9246', '#8CB431', '#E2B13C'], accent: 'pink', partner: 'sky', third: 'coral' },
-  // The teacher's own colors, one per layer (Settings). Built in shading.js.
-  custom: { name: 'Your own', bands: 'stack', own: true },
+  // Grays from charcoal at the bottom to near white at the top. (It took the
+  // place of Your own colors, 2026-12-05.)
+  gray: { name: 'Grayscale', bands: 'spread', layers: ['#444444', '#F2F2F2'], accent: 'pink', partner: 'gold', third: 'sky' },
 };
 export const PALETTE_NAMES = Object.keys(PALETTES);
 // Old saved names
-export const PALETTE_ALIASES = { layers: 'rainbow' };
+export const PALETTE_ALIASES = { layers: 'rainbow', custom: 'gray' };
 
 // Backgrounds behind everything: a dark and a light version of each. bg is
 // the top of the page, bg2 the bottom (and the panels), glow the soft light

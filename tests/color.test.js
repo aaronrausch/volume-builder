@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  LAYER_COUNT, isHex, hexToRgb, rgbToHex, toOklch, fromOklch, hueStep, autoLayers, spreadLayers, layerFaces, hueSpread,
+  LAYER_COUNT, isHex, hexToRgb, rgbToHex, toOklch, fromOklch, hueStep, autoLayers, spreadLayers, layerFaces,
 } from '../js/color.js';
 
 // Distance between two colors in OKLab (about 0.02 is the smallest step people notice)
@@ -108,10 +108,9 @@ test('layerFaces: top lighter than front, front lighter than side, on every laye
   }
 });
 
-test('hueSpread', () => {
-  const c = (h) => ({ L: 0.6, C: 0.15, h });
-  assert.equal(hueSpread([c(10), c(40)]), 30);
-  assert.equal(hueSpread([c(350), c(20)]), 30);
-  assert.ok(hueSpread([c(0), c(120), c(240)]) >= 240);
-  assert.equal(hueSpread([{ L: 0.5, C: 0, h: 0 }]), 0);
+test('Grayscale: every layer gray, darkest at the bottom', () => {
+  const layers = spreadLayers(['#444444', '#F2F2F2']);
+  const colors = layers.map(toOklch);
+  assert.ok(colors.every((c) => c.C < 0.01));
+  for (let i = 1; i < LAYER_COUNT; i++) assert.ok(colors[i].L > colors[i - 1].L);
 });

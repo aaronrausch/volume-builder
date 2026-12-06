@@ -7,9 +7,8 @@ import {
 } from './config.js';
 import { renderSides, initSegmented, isTyping, fitWidth, FIT_LINES, h } from './ui.js';
 import { createStage } from './scene.js';
-import { cssColors, swatch, backgroundCss, setOwnColors, ownLayers, BLOCK_STYLES } from './shading.js';
+import { cssColors, swatch, backgroundCss, BLOCK_STYLES } from './shading.js';
 import { blockTile, BLOCK_NAMES } from './block-tiles.js';
-import { LAYER_COUNT, isHex } from './color.js';
 import { createBuildMode } from './modes/build.js';
 import { createPredictMode, createTimer } from './modes/predict.js';
 import { createHuntMode } from './modes/hunt.js';
@@ -22,13 +21,12 @@ const params = new URLSearchParams(location.search);
 // `?worst` fills every number with the largest values, to check that the layout holds.
 const WORST = params.has('worst');
 
-const noPicks = () => new Array(LAYER_COUNT).fill(null);
 const SAVED_DEFAULTS = {
   units: 'units', speed: 'normal', draw: 'auto', muted: false, mode: 'build', composite: false,
-  theme: 'dark', palette: 'ocean', background: 'glow', blocks: 'smooth', showTimer: true, labels: 'on', labelLines: 'medium', layerColors: noPicks(),
+  theme: 'dark', palette: 'ocean', background: 'glow', blocks: 'smooth', showTimer: true, labels: 'on', labelLines: 'medium',
   layerAxis: 2, // Separate layers: which side counts the layers (2 height, the base)
 };
-// What Reset settings puts back (the mode and your own colors stay)
+// What Reset settings puts back (the mode stays)
 const LOOK_AND_CLASS = ['units', 'speed', 'draw', 'muted', 'theme', 'palette', 'background', 'blocks', 'showTimer', 'labels', 'labelLines'];
 
 function loadSettings() {
@@ -44,18 +42,18 @@ function loadSettings() {
     if (!PALETTES[settings.palette]) settings.palette = 'ocean';
     if (!BACKGROUNDS[settings.background]) settings.background = 'glow';
     if (!BLOCK_STYLES.includes(settings.blocks)) settings.blocks = 'smooth';
-    const picks = Array.isArray(settings.layerColors) ? settings.layerColors : [];
-    settings.layerColors = Array.from({ length: LAYER_COUNT }, (_, i) => (isHex(picks[i]) ? picks[i] : null));
+    delete settings.layerColors; // Your own colors, taken out 2026-12-05
     settings.showTimer = settings.showTimer !== false;
-    // Side labels: numbers and lines ('on'), lines only, or none. (They used
-    // to be a plain on or off, showLabels.)
+    // Side labels: numbers and lines ('on'), lines only, numbers only once
+    // the box turns solid ('solid'), or none. (They used to be a plain on or
+    // off, showLabels.)
     if (settings.showLabels === false && !settings.labels) settings.labels = 'off';
     delete settings.showLabels;
-    if (!['on', 'lines', 'off'].includes(settings.labels)) settings.labels = 'on';
+    if (!['on', 'lines', 'solid', 'off'].includes(settings.labels)) settings.labels = 'on';
     if (!['thin', 'medium', 'thick'].includes(settings.labelLines)) settings.labelLines = 'medium';
     return settings;
   } catch {
-    return { ...SAVED_DEFAULTS, layerColors: noPicks() };
+    return { ...SAVED_DEFAULTS };
   }
 }
 
@@ -70,10 +68,9 @@ function saveSettings() {
 const settings = loadSettings();
 // `?theme=light` (or dark) opens in that version, for checks
 if (THEME_NAMES.includes(params.get('theme'))) settings.theme = params.get('theme');
-// `?bg=grid` (or another background) and `?palette=custom` too
+// `?bg=grid` (or another background) and `?palette=gray` too
 if (BACKGROUNDS[params.get('bg')]) settings.background = params.get('bg');
 if (PALETTES[params.get('palette')]) settings.palette = params.get('palette');
-setOwnColors(settings.layerColors);
 
 // ---------- Light or dark, background and box colors ----------
 
@@ -140,20 +137,12 @@ function choice(value, name, mark, role = 'menuitemradio') {
 
 // The color menu: one gradient dot per palette, whole-box colors on the
 // first row and layer colors on the second. It stays open while the teacher
-// tries colors; Escape, a click outside or the button closes it. Your own
-// opens Settings, where those colors are picked.
+// tries colors; Escape, a click outside or the button closes it.
 const paletteBtn = document.getElementById('palette-btn');
 const paletteMenu = document.getElementById('palette-menu');
-const paletteName = (name) => (PALETTES[name].own ? 'Your own…' : PALETTES[name].name);
 const menuItems = PALETTE_NAMES.map((name) => {
-  const item = choice(name, paletteName(name), 'pal-dot');
-  item.addEventListener('click', () => {
-    setPalette(name);
-    if (PALETTES[name].own) {
-      toggleMenu(false);
-      openSettings();
-    }
-  });
+  const item = choice(name, PALETTES[name].name, 'pal-dot');
+  item.addEventListener('click', () => setPalette(name));
   return item;
 });
 paletteMenu.append(...menuItems);
@@ -187,18 +176,14 @@ function setBlocks(next) {
   stage.setBlocks(next);
 }
 
-function setPalette(next, { live = false } = {}) {
-  const same = next === settings.palette;
+function setPalette(next) {
   settings.palette = next;
   saveSettings();
   for (const item of paletteItems) item.setAttribute('aria-checked', String(item.dataset.value === next));
-  const change = () => {
+  smoothly(() => {
     paintPage();
-    stage.setPalette(next, same);
-  };
-  // While a color picker is open, the box follows it at once
-  if (live) change();
-  else smoothly(change);
+    stage.setPalette(next);
+  });
 }
 let menuTimer = null;
 function toggleMenu(open = paletteMenu.hidden) {
@@ -231,42 +216,6 @@ paletteMenu.addEventListener('keydown', (event) => {
     paletteBtn.focus();
   }
 });
-
-// ---------- Your own colors: one bar per layer ----------
-
-const ownStack = document.getElementById('own-stack');
-const ownRows = Array.from({ length: LAYER_COUNT }, (_, i) => {
-  const bar = h('input', { type: 'color', class: 'own-bar', 'aria-label': `Layer ${i + 1} color` });
-  const clear = h('button', { class: 'icon-btn own-x', 'aria-label': `Let layer ${i + 1} blend in`, title: 'Blend in' });
-  clear.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
-  const row = h('div', { class: 'own-row' }, h('span', { class: 'own-num' }, String(i + 1)), bar, clear);
-  bar.addEventListener('input', () => pickLayer(i, bar.value));
-  clear.addEventListener('click', () => pickLayer(i, null));
-  return { row, bar };
-});
-ownStack.append(...ownRows.map((r) => r.row));
-
-function showOwn() {
-  const layers = ownLayers();
-  ownRows.forEach(({ row, bar }, i) => {
-    bar.value = layers[i].toLowerCase();
-    row.classList.toggle('is-auto', !settings.layerColors[i]);
-  });
-}
-function pickLayer(i, color) {
-  settings.layerColors[i] = color;
-  setOwnColors(settings.layerColors);
-  showOwn();
-  setPalette('custom', { live: true });
-}
-document.getElementById('own-clear').addEventListener('click', () => {
-  settings.layerColors = noPicks();
-  setOwnColors(settings.layerColors);
-  showOwn();
-  if (settings.palette === 'custom') setPalette('custom', { live: true });
-  else saveSettings();
-});
-showOwn();
 
 // ---------- Timer and side labels (Settings) ----------
 
@@ -531,7 +480,6 @@ const sheet = makeSheet(document.getElementById('sheet'));
 const settingsEl = document.getElementById('settings');
 const settingsSheet = makeSheet(settingsEl, {
   onOpen() {
-    showOwn();
     requestAnimationFrame(() => settingsEl.querySelector('[data-close]').focus({ preventScroll: true }));
   },
 });
@@ -559,7 +507,7 @@ const lineSeg = initSegmented(settingsEl.querySelector('[data-seg="label-lines"]
 for (const item of bgItems) item.setAttribute('aria-checked', String(item.dataset.value === settings.background));
 for (const item of blockItems) item.setAttribute('aria-checked', String(item.dataset.value === settings.blocks));
 
-// Back to how the app first opens (your own colors stay, for next time)
+// Back to how the app first opens
 document.getElementById('settings-reset').addEventListener('click', () => {
   for (const key of LOOK_AND_CLASS) settings[key] = SAVED_DEFAULTS[key];
   speedSeg.set(settings.speed);

@@ -23,6 +23,12 @@ export function createMissingMode({ stage, controls, out, getSpeed, getUnits, ge
     axis = pickAxis(value);
     cover();
   }, { repeat: true });
+  // Hide: Nothing, Answer (Reveal grows the box but the missing side stays
+  // "?") or All (the working stays hidden too, so the class counts the
+  // slices). H hides (as last chosen) or shows.
+  const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'none', (value) => setHide(value));
+  let lastHide = 'all';
+  const hidden = () => hideSeg.value !== 'none';
 
   // ---------- The lines ----------
 
@@ -117,14 +123,37 @@ export function createMissingMode({ stage, controls, out, getSpeed, getUnits, ge
     stage.setShapes(shapes, { arrow });
   }
 
-  // The finished lines, after a Reveal
+  // The side labels after a Reveal: the missing one reads "?" while hidden
+  const revealedLabels = (k) => sides().map((x, i) => (i === axis ? (hidden() ? '?' : k ?? x) : x));
+
+  // The finished lines, after a Reveal, as far as Hide allows
   function showRevealed(animate) {
     clearTimers();
     const v = values();
+    r.veil(hidden() ? ['m'] : []);
     r.set(v, animate);
     count.textContent = skipCount(v.S, v.m);
     r.show(true);
-    answer.classList.remove('is-off');
+    if (hideSeg.value === 'all') r.show(['slice', 'count', 'div'], false);
+    maskAnswer(hidden());
+    answer.classList.toggle('is-off', hidden());
+    steppers.forEach((s, i) => s.setHidden(hidden() && i === axis));
+    stage.setLabels('main', revealedLabels());
+  }
+
+  function setHide(value) {
+    if (value !== 'none') lastHide = value;
+    hideSeg.set(value);
+    if (revealed && !growing) showRevealed(false);
+    else if (growing) {
+      // Mid-reveal: the label and working follow at once; the end does the rest
+      r.veil(hidden() ? ['m'] : []);
+      r.show(['slice', 'count'], hideSeg.value !== 'all');
+      steppers.forEach((s, i) => s.setHidden(hidden() && i === axis));
+    }
+  }
+  function toggleHide() {
+    if (active) setHide(hideSeg.value === 'none' ? lastHide : 'none');
   }
 
   // Before Reveal: the volume, the known sides, and a "?" for the missing one
@@ -154,22 +183,20 @@ export function createMissingMode({ stage, controls, out, getSpeed, getUnits, ge
     } else if (event.type === 'slice') {
       count.textContent = skipCount(v.S, event.k);
       r.fit();
-      stage.setLabels('main', labels.map((x, i) => (i === axis ? event.k : x)));
+      stage.setLabels('main', revealedLabels(event.k));
       if (!quiet && stage.style === 'cubes') sound.thump();
     } else if (event.type === 'done') {
       stopGrow();
       // Then the division, and the highlighter fills the answer card
       const stagger = quiet ? 0 : 170;
-      timers.push(setTimeout(() => r.show(['div']), stagger));
+      timers.push(setTimeout(() => r.show(['div'], hideSeg.value !== 'all'), stagger));
       timers.push(setTimeout(() => {
-        maskAnswer(false);
-        answer.classList.remove('is-off');
+        maskAnswer(hidden());
+        answer.classList.toggle('is-off', hidden());
         if (!quiet) sound.chime();
       }, 2 * stagger + (quiet ? 0 : 120)));
     } else if (event.type === 'cancel') {
       stopGrow();
-      stage.setLabels('main', labels);
-      maskAnswer(false);
       showRevealed(true);
     }
   }
@@ -180,16 +207,17 @@ export function createMissingMode({ stage, controls, out, getSpeed, getUnits, ge
     stopGrow();
     clearTimers();
     revealed = true;
-    steppers.forEach((s) => s.setHidden(false));
+    steppers.forEach((s, i) => s.setHidden(hidden() && i === axis));
     const s = sides();
     const v = values();
     // The whole box, its missing side counting up as the slices stack
-    stage.setShapes([{ id: 'main', at: [0, 0, 0], size: s, labels: s.map((x, i) => (i === axis ? 1 : x)) }]);
+    stage.setShapes([{ id: 'main', at: [0, 0, 0], size: s, labels: revealedLabels(1) }]);
+    r.veil(hidden() ? ['m'] : []);
     r.set(v);
     r.show(['div'], false);
     answer.classList.add('is-off');
     count.textContent = skipCount(v.S, 1);
-    r.show(['slice', 'count']);
+    r.show(['slice', 'count'], hideSeg.value !== 'all');
     r.fit();
     growing = true;
     stage.grow({ axis, speed: SPEEDS[getSpeed()] ?? 1, onEvent });
@@ -233,7 +261,6 @@ export function createMissingMode({ stage, controls, out, getSpeed, getUnits, ge
       if (growing) stage.cancelBuild();
       if (revealed) {
         showStage();
-        maskAnswer(false);
         showRevealed(true);
       } else {
         r.set(values(), true);
@@ -243,7 +270,7 @@ export function createMissingMode({ stage, controls, out, getSpeed, getUnits, ge
     onDifficulty() {
       newProblem();
     },
-    keys: { ' ': reveal, r: newProblem },
+    keys: { ' ': reveal, r: newProblem, h: toggleHide },
     setUnits: r.refresh,
   };
 }

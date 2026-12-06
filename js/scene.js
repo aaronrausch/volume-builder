@@ -60,6 +60,7 @@ function svg(tag, attrs = {}, ...children) {
 
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const smoothstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const smooth = (t) => t * t * (3 - 2 * t);
 const linear = (t) => t;
 // How tall a box of height h stands with sep cubes between its layers
@@ -95,7 +96,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   canvas.className = 'stage-gl';
   const glowLayer = document.createElement('div');
   glowLayer.className = 'stage-glow';
-  const overlay = svg('svg', { class: 'stage-overlay', 'aria-hidden': 'true' });
+  const overlay = svg('svg', { class: 'stage-overlay', 'aria-hidden': 'true', 'data-draw': 'cubes' });
   host.append(glowLayer, canvas, overlay);
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, RADIUS * 3);
@@ -546,9 +547,8 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     theme = next;
     recolor();
   }
-  // force: the same palette with new colors (Your own colors)
-  function setPalette(next, force = false) {
-    if (next === palette && !force) return;
+  function setPalette(next) {
+    if (next === palette) return;
     palette = next;
     recolor();
   }
@@ -559,7 +559,8 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   }
   // Snap cubes, pixel, wood... (BLOCK_STYLES)
   function blockItem(item) {
-    for (const box of [item.cubes, item.solid, item.inner, ...item.walls]) box.uniforms.uBlock.value = blockStyle;
+    item.cubes.setBlock(blockStyle);
+    for (const box of [item.solid, item.inner, ...item.walls]) box.uniforms.uBlock.value = blockStyle;
   }
   function setBlocks(name) {
     const next = Math.max(0, BLOCK_STYLES.indexOf(name));
@@ -753,6 +754,7 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
     if (nextStyle !== style) {
       style = nextStyle;
       solidTag?.classList.toggle('is-on', style === 'solid');
+      overlay.dataset.draw = style; // Settings "On solids" shows the numbers from here
       mixTween?.cancel();
       const from = solidMix;
       const to = style === 'solid' ? 1 : 0;
@@ -1391,21 +1393,41 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
         const away = n[0] * (mid[0] - center[0]) + n[1] * (mid[1] - center[1]);
         if (Math.abs(away) > 2 * u) d.out = Math.sign(away);
         n = [n[0] * d.out, n[1] * d.out];
-        const A = [a[0] + n[0] * off, a[1] + n[1] * off];
-        const B = [b[0] + n[0] * off, b[1] + n[1] * off];
+        // The line stands off the box along one of the box's own sides, and
+        // its end ticks run that way too, so line, ticks and edge lie in one
+        // plane, like a drawing: length and width lines out across the floor,
+        // the height line along whichever floor side shows best. Where that
+        // side points at the viewer (Front, Side), it eases back to square
+        // on, so the line never folds onto its edge.
+        const [sa, sb] = d.shown;
+        const axes = [[[0, 0, sb]], [[sa, 0, 0]], [[sa, 0, 0], [0, 0, sb]]][i];
+        const fit = axes.map((dir) => {
+          const e = toScreen(p[0] + dir[0], p[1] + dir[1], p[2] + dir[2]);
+          const v = [e[0] - a[0], e[1] - a[1]];
+          const lv = Math.hypot(v[0], v[1]);
+          return lv > 1e-6 ? { v: [v[0] / lv, v[1] / lv], cos: (v[0] * n[0] + v[1] * n[1]) / lv } : { v: n, cos: 0 };
+        }).reduce((best, c) => (c.cos > best.cos ? c : best));
+        const k = smoothstep(0.3, 0.55, fit.cos);
+        let t = [n[0] + (fit.v[0] - n[0]) * k, n[1] + (fit.v[1] - n[1]) * k];
+        const lt = Math.hypot(t[0], t[1]) || 1;
+        t = [t[0] / lt, t[1] / lt];
+        const out = off / Math.max(t[0] * n[0] + t[1] * n[1], 0.3); // 'off' straight out from the edge
+        const A = [a[0] + t[0] * out, a[1] + t[1] * out];
+        const B = [b[0] + t[0] * out, b[1] + t[1] * out];
         const tick = 8 * u;
         d.line.setAttribute('points', `${fmt(A)} ${fmt(B)}`);
-        d.t1.setAttribute('points', `${fmt([A[0] - n[0] * tick, A[1] - n[1] * tick])} ${fmt([A[0] + n[0] * tick, A[1] + n[1] * tick])}`);
-        d.t2.setAttribute('points', `${fmt([B[0] - n[0] * tick, B[1] - n[1] * tick])} ${fmt([B[0] + n[0] * tick, B[1] + n[1] * tick])}`);
+        d.t1.setAttribute('points', `${fmt([A[0] - t[0] * tick, A[1] - t[1] * tick])} ${fmt([A[0] + t[0] * tick, A[1] + t[1] * tick])}`);
+        d.t2.setAttribute('points', `${fmt([B[0] - t[0] * tick, B[1] - t[1] * tick])} ${fmt([B[0] + t[0] * tick, B[1] + t[1] * tick])}`);
         // The number sits beyond its line, centered on the line's middle, as
         // far out as its own size needs: its nearest edge is always 'pad'
         // from the line. This changes smoothly as the box turns (a label used
         // to snap between centered and left or right aligned).
         const tw = textWidth(d);
         const th = 0.7 * fs; // digits, from the baseline to their tops
-        const reach = off + pad + Math.abs(n[0]) * tw / 2 + Math.abs(n[1]) * th / 2;
-        d.text.setAttribute('x', (mid[0] + n[0] * reach).toFixed(1));
-        d.text.setAttribute('y', (mid[1] + n[1] * reach + th / 2).toFixed(1));
+        const lineMid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+        const reach = pad + Math.abs(n[0]) * tw / 2 + Math.abs(n[1]) * th / 2;
+        d.text.setAttribute('x', (lineMid[0] + n[0] * reach).toFixed(1));
+        d.text.setAttribute('y', (lineMid[1] + n[1] * reach + th / 2).toFixed(1));
         d.g.style.opacity = String(clamp01((len - 18 * u) / (30 * u)) * item.fade * d.f);
       });
 

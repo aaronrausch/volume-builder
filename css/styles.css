@@ -185,20 +185,28 @@ p { margin: 0; }
     radial-gradient(ellipse 34% 40% at 50% 48%, var(--glow-1), transparent 72%),
     linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
 }
-/* Graph paper: a fine line every cube's width, a stronger one every five */
+/* Graph paper: a fine line every cube's width, a stronger one every five.
+   Each direction is one layer whose tile is five squares, with the strong
+   line and the four fine ones drawn inside it, so they can never drift
+   apart. (Two separate layers, one per line weight, did: the browser rounds
+   each layer's tile on its own, and on some screens and zooms the strong
+   lines slid off the fine ones a little more every square.) */
 :root[data-bg="grid"] .backdrop {
   --cell: calc(36 * var(--u));
+  --fine: color-mix(in srgb, var(--grid-line) 55%, transparent);
+  --lines:
+    var(--grid-line) 0 var(--hair), transparent var(--hair) 20%,
+    var(--fine) 20% calc(20% + var(--hair)), transparent calc(20% + var(--hair)) 40%,
+    var(--fine) 40% calc(40% + var(--hair)), transparent calc(40% + var(--hair)) 60%,
+    var(--fine) 60% calc(60% + var(--hair)), transparent calc(60% + var(--hair)) 80%,
+    var(--fine) 80% calc(80% + var(--hair)), transparent calc(80% + var(--hair));
   background:
     radial-gradient(ellipse 34% 40% at 50% 48%, var(--glow-1), transparent 72%),
-    linear-gradient(var(--grid-line) var(--hair), transparent var(--hair)) 0 0 / 100% calc(5 * var(--cell)),
-    linear-gradient(90deg, var(--grid-line) var(--hair), transparent var(--hair)) 0 0 / calc(5 * var(--cell)) 100%,
-    linear-gradient(color-mix(in srgb, var(--grid-line) 55%, transparent) var(--hair), transparent var(--hair)) 0 0 / 100% var(--cell),
-    linear-gradient(90deg, color-mix(in srgb, var(--grid-line) 55%, transparent) var(--hair), transparent var(--hair)) 0 0 / var(--cell) 100%,
+    linear-gradient(180deg, var(--lines)) 0 0 / 100% calc(5 * var(--cell)),
+    linear-gradient(90deg, var(--lines)) 0 0 / calc(5 * var(--cell)) 100%,
     linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
 }
-/* A square of a whole number of pixels: the browser rounds each layer's tile
-   on its own, so with a fraction (29.3 px, say) the strong lines drifted off
-   the fine ones a little more every square, across the screen */
+/* A whole number of pixels a square keeps the lines crisp */
 @supports (width: round(1px, 1px)) {
   :root[data-bg="grid"] .backdrop { --cell: round(calc(36 * var(--u)), 1px); }
 }
@@ -284,6 +292,7 @@ html:not(.ready) .stage-canvas { opacity: 0; }
   stroke-linejoin: round;
 }
 .icon-btn .speaker { fill: currentColor; }
+.icon-btn .dot { fill: currentColor; }
 .icon-btn .cross { opacity: 0; }
 .icon-btn[aria-pressed="true"] .waves { opacity: 0; }
 .icon-btn[aria-pressed="true"] .cross { opacity: 1; }
@@ -982,6 +991,10 @@ html:not(.ready) .stage-canvas { opacity: 0; }
 /* Lines only: the class sees each side's line, and counts it for themselves
    (a "?" still shows) */
 :root[data-labels="lines"] .stage-overlay .dim-text:not(.is-q) { visibility: hidden; }
+/* On solids: the lines always, the numbers fade in when the box turns solid
+   (as Auto does once a side is too long to count) */
+:root[data-labels="solid"] .stage-overlay .dim-text:not(.is-q) { transition: opacity 400ms ease; }
+:root[data-labels="solid"] .stage-overlay:not([data-draw="solid"]) .dim-text:not(.is-q) { opacity: 0; }
 .dim-text { font-size: var(--fs-dim); font-weight: 400; fill: var(--muted); }
 .dim-text .n { fill: currentColor; font-weight: 600; }
 .stage-arrow { color: var(--side, var(--highlight)); }
@@ -1185,7 +1198,7 @@ kbd svg {
   color: var(--faint);
 }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: calc(24 * var(--u)); }
-.set-row .seg { width: calc(290 * var(--u)); }
+.set-row .seg { width: calc(370 * var(--u)); }
 .set-block { display: flex; flex-direction: column; gap: calc(10 * var(--u)); }
 .set-label { font-size: var(--fs-label); color: var(--muted); }
 .set-hint { font-size: var(--fs-small); color: var(--muted); max-width: calc(250 * var(--u)); }
@@ -1218,43 +1231,6 @@ kbd svg {
   box-shadow: 0 0 0 calc(3 * var(--u)) var(--bg-2), 0 0 0 calc(5.5 * var(--u)) var(--text);
 }
 
-/* Your own colors: one bar per layer, layer 1 at the bottom, like the box */
-.own { width: calc(270 * var(--u)); }
-.own-stack { display: flex; flex-direction: column-reverse; gap: calc(5 * var(--u)); }
-.own-row {
-  display: grid;
-  grid-template-columns: calc(26 * var(--u)) 1fr calc(30 * var(--u));
-  align-items: center;
-  gap: calc(8 * var(--u));
-}
-.own-num { font-size: var(--fs-small); color: var(--faint); text-align: right; }
-.own-bar {
-  width: 100%;
-  height: calc(30 * var(--u));
-  padding: 0;
-  border: 0;
-  border-radius: calc(7 * var(--u));
-  background: none;
-  cursor: pointer;
-  -webkit-appearance: none;
-  appearance: none;
-  transition: transform var(--t-ui) var(--ease);
-}
-.own-bar:hover { transform: scale(1.02); }
-.own-bar::-webkit-color-swatch-wrapper { padding: 0; }
-.own-bar::-webkit-color-swatch { border: 0; border-radius: calc(7 * var(--u)); }
-.own-bar::-moz-color-swatch { border: 0; border-radius: calc(7 * var(--u)); }
-/* A layer left to blend in shows its color softly, with a dashed edge */
-.own-row.is-auto .own-bar { opacity: 0.55; outline: var(--hair) dashed var(--line-strong); outline-offset: calc(2 * var(--u)); }
-.own-row.is-auto .own-bar:hover { opacity: 0.8; }
-.own-x {
-  width: calc(30 * var(--u));
-  height: calc(30 * var(--u));
-  visibility: hidden;
-}
-.own-x svg { width: 64%; height: 64%; stroke-width: 2; }
-.own-row:not(.is-auto) .own-x { visibility: visible; }
-#own-clear { align-self: flex-start; margin-left: calc(34 * var(--u)); }
 
 .settings-foot { display: flex; justify-content: space-between; gap: var(--gap); }
 a.btn { display: inline-flex; align-items: center; text-decoration: none; }

@@ -24,6 +24,7 @@ const vertexShader = /* glsl */ `
   attribute float aDrop;    // height above its place, in cubes
   attribute float aAccent;  // 0 = this box's colors, 1 = accent colors
   attribute float aHidden;  // 1 if the viewer can't see the cube (eased, 0 to 1)
+  attribute float aPart;    // 0 the cube, 1 its snap stud
   uniform vec3 uOffset;
   uniform float uGap;
   uniform float uTop;
@@ -45,6 +46,7 @@ const vertexShader = /* glsl */ `
   varying vec3 vCell;       // which cube, counted from the box's corner (block styles)
   varying vec3 vLocal;      // the point inside the cube, -0.5 to 0.5
   varying float vLayer;     // which layer, the way the layer colors run
+  varying float vPart;
 
   void main() {
     bool ghosting = uGhost > 0.001;
@@ -71,6 +73,7 @@ const vertexShader = /* glsl */ `
     vCell = aCell;
     vLocal = position;
     vLayer = dot(aCell, uBandDir) + floor(dot(uOffset, uBandDir) + 0.5);
+    vPart = aPart;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   }
 `;
@@ -99,6 +102,7 @@ const fragmentShader = /* glsl */ `
   varying vec3 vCell;
   varying vec3 vLocal;
   varying float vLayer;
+  varying float vPart;
   ${FACE_GLSL}
   ${BLOCK_GLSL}
 
@@ -116,8 +120,25 @@ const fragmentShader = /* glsl */ `
     vec3 face = mix(own, faceColor(uAccent, vNormal, heightT(vY, uTop, 0.0)), vAccent);
     vec3 edge = mix(uColors[${EDGE}], uAccent[${EDGE}], vAccent);
     if (uPass < 1.5) edge = blockEdge(edge, face); // ghosts keep their light edges
-    face = blockDetail(face, vNormal, vUv, vLocal, cell, floor(vLayer + 0.5), px);
-    float e = borderLine(min(vUv, 1.0 - vUv), fwidth(vUv), uEdgePx);
+    float e;
+    if (vPart > 0.5) {
+      // A snap stud: lit on top with a crisp rim, its side darker where it
+      // meets the cube and as it turns away
+      vec3 n = normalize(vNormal);
+      if (n.y > 0.5) {
+        float r = length(vUv - 0.5) * 2.0;
+        face *= 1.03 + 0.07 * smoothstep(0.55, 0.92, r);
+        e = 1.0 - smoothstep(uEdgePx - 0.75, uEdgePx + 0.75, (1.0 - r) / max(fwidth(r), 1e-5)) * 1.0;
+        e *= 0.7;
+      } else {
+        face *= mix(0.78, 1.0, smoothstep(0.0, 0.7, vUv.y));
+        face *= mix(0.72, 1.0, smoothstep(0.0, 0.5, abs(dot(n, viewDir()))));
+        e = borderLine(vec2(1.0, min(vUv.y, 1.0 - vUv.y)), fwidth(vUv), uEdgePx) * 0.7;
+      }
+    } else {
+      face = blockDetail(face, vNormal, vUv, vLocal, cell, floor(vLayer + 0.5), px);
+      e = borderLine(min(vUv, 1.0 - vUv), fwidth(vUv), uEdgePx);
+    }
     vec3 col = mix(face, edge, e * uEdgeAlpha);
     col = mix(uBg, col, 0.35 + 0.65 * vP); // a cube brightens as it grows in
     float a = uAlpha;
@@ -194,13 +215,48 @@ class Channel {
   }
 }
 
+// A snap cube's stud: a short round post on the cube's top (block styles
+// Snap, Mixed and Worn). Sizes are in cubes.
+const STUD = { r: 0.24, h: 0.11, segments: 24 };
+const SNAP_STYLES = [1, 2, 3];
+
+// One cube and its stud in one shape; aPart tells them apart. The stud's
+// indices come last, so drawing only the first boxCount leaves it out.
+function cubeShape() {
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const stud = new THREE.CylinderGeometry(STUD.r, STUD.r, STUD.h, STUD.segments, 1, false);
+  stud.translate(0, 0.5 + STUD.h / 2, 0);
+  const studIndex = stud.index.array.slice(0, stud.groups[2].start); // the side and top, not the bottom inside the cube
+  const n = box.attributes.position.count;
+  const join = (name, size) => {
+    const a = box.getAttribute(name).array;
+    const b = stud.getAttribute(name).array;
+    const out = new Float32Array(a.length + b.length);
+    out.set(a);
+    out.set(b, a.length);
+    return new THREE.BufferAttribute(out, size);
+  };
+  const part = new Float32Array(n + stud.attributes.position.count).fill(1, n);
+  const index = new Uint16Array(box.index.count + studIndex.length);
+  index.set(box.index.array);
+  index.set(studIndex.map((i) => i + n), box.index.count);
+  return {
+    position: join('position', 3), normal: join('normal', 3), uv: join('uv', 2),
+    part: new THREE.BufferAttribute(part, 1), index: new THREE.BufferAttribute(index, 1),
+    boxCount: box.index.count, allCount: index.length,
+  };
+}
+
 export class CubeBox {
   constructor({ colors, accent, bg }) {
     const count = L * L * L;
-    const box = new THREE.BoxGeometry(1, 1, 1);
+    const shape = cubeShape();
     const geometry = new THREE.InstancedBufferGeometry();
-    geometry.index = box.index;
-    for (const name of ['position', 'normal', 'uv']) geometry.setAttribute(name, box.getAttribute(name));
+    geometry.setIndex(shape.index);
+    for (const name of ['position', 'normal', 'uv']) geometry.setAttribute(name, shape[name]);
+    geometry.setAttribute('aPart', shape.part);
+    geometry.setDrawRange(0, shape.boxCount);
+    this.shape = shape;
 
     const cells = new Float32Array(count * 3);
     for (let k = 0; k < L; k++) for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
@@ -245,6 +301,7 @@ export class CubeBox {
         uAlpha: { value: 1 },
         uBlock: { value: 0 },
         uNatural: { value: 1 },
+        uRealStud: { value: 1 },
       },
     });
     this.mesh = new THREE.Mesh(geometry, this.material);
@@ -253,6 +310,12 @@ export class CubeBox {
   }
 
   get uniforms() { return this.material.uniforms; }
+
+  // How each cube looks (BLOCK_STYLES in shading.js); snap cubes add their studs
+  setBlock(style) {
+    this.uniforms.uBlock.value = style;
+    this.mesh.geometry.setDrawRange(0, SNAP_STYLES.includes(style) ? this.shape.allCount : this.shape.boxCount);
+  }
 
   // Is cell (i, j, k) part of the box?
   has(i, j, k) {

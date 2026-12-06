@@ -30,8 +30,8 @@ const PALETTE = { top: 'var(--cube-top)', front: 'var(--cube-front)', side: 'var
 const STYLES = {
   smooth: { colors: [PALETTE, PALETTE], line: 'var(--cube-edge)' },
   snap: { colors: [PALETTE, PALETTE], snap: true },
-  mixed: { colors: [lit('#E3383D'), lit('#3069D6')], snap: true },
-  worn: { colors: [lit('#C9AE55'), lit('#6E9C6A')], snap: true, worn: true },
+  mixed: { colors: [lit('#D06A68'), lit('#5F86C9')], snap: true },
+  worn: { colors: [lit('#C8B477'), lit('#82A47E')], snap: true, worn: true },
   pixel: { colors: [PALETTE, PALETTE], pixel: true },
   wood: { colors: [lit('#DBAD73'), lit('#D2A469')], wood: true },
   pattern: { colors: [PALETTE, PALETTE], line: 'var(--cube-edge)', pattern: true },
@@ -49,12 +49,12 @@ function faceDetail(style, kind, i) {
   }
   if (style.worn) {
     const specks = kind === 'top' ? [[0.2, 0.8], [0.82, 0.3]] : i ? [[0.2, 0.2], [0.8, 0.75]] : [[0.75, 0.2], [0.15, 0.7]];
-    out += specks.map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".07" fill="#fff" fill-opacity=".4"/>`).join('');
+    out += specks.map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".07" fill="#fff" fill-opacity=".25"/>`).join('');
   }
   if (style.pixel) {
     const cells = [[0, 1, 1, 0], [1, 0, 0, 1], [0, 0, 1, 0], [1, 0, 0, 0]];
     cells.forEach((row, y) => row.forEach((on, x) => {
-      if ((on + i + (kind === 'side')) % 2) out += `<rect x="${x / 4}" y="${y / 4}" width=".25" height=".25" fill="#000" fill-opacity=".16"/>`;
+      if ((on + i + (kind === 'side')) % 2) out += `<rect x="${x / 4}" y="${y / 4}" width=".25" height=".25" fill="#000" fill-opacity=".09"/>`;
     }));
     out += '<path d="M0 0H1V.12H.12V1H0Z" fill="#000" fill-opacity=".2"/><path d="M1 1H0V.88H.88V0H1Z" fill="#fff" fill-opacity=".18"/>';
   }
@@ -66,8 +66,8 @@ function faceDetail(style, kind, i) {
   }
   if (style.pattern) {
     out += i === 0
-      ? [0.2, 0.5, 0.8].flatMap((x) => [0.2, 0.5, 0.8].map((y) => `<circle cx="${x}" cy="${y}" r=".09" fill="#fff" fill-opacity=".5"/>`)).join('')
-      : '<path d="M0 .5L.5 0M0 1L1 0M.5 1L1 .5" stroke="#fff" stroke-opacity=".5" stroke-width=".12"/>';
+      ? [0.2, 0.5, 0.8].flatMap((x) => [0.2, 0.5, 0.8].map((y) => `<circle cx="${x}" cy="${y}" r=".09" fill="#fff" fill-opacity=".3"/>`)).join('')
+      : '<path d="M0 .5L.5 0M0 1L1 0M.5 1L1 .5" stroke="#fff" stroke-opacity=".3" stroke-width=".12"/>';
   }
   return out;
 }

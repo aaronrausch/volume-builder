@@ -150,6 +150,10 @@ function createCompositeLines(out, getUnits, { ask }) {
   let answer = null;
   let key = '';
   let values = {};
+  // Composite Build's Hide: 'none', 'total' (the total reads "?") or 'all'
+  // (every volume reads "?" and the sum folds away)
+  let hide = 'none';
+  const veiled = (boxes) => (hide === 'none' ? [] : ['V', ...(hide === 'all' ? boxes.map((_, i) => `V${i}`) : [])]);
 
   function valuesFor(boxes) {
     const v = {};
@@ -197,9 +201,16 @@ function createCompositeLines(out, getUnits, { ask }) {
       const fresh = render(boxes);
       values = valuesFor(boxes);
       r.mask(false);
+      r.veil(veiled(boxes));
       r.set(values, animate && !fresh);
       r.show(steps(boxes));
-      answer.classList.remove('is-off');
+      if (hide === 'all') r.show(['sum'], false);
+      answer.classList.toggle('is-off', hide !== 'none'); // a hidden total stays an empty, dashed card
+    },
+    // Composite Build's Hide (see above); call showAll after, unless a build is running
+    setHide(next, boxes) {
+      hide = next;
+      r?.veil(veiled(boxes));
     },
     // Predict before Reveal: the boxes' sides show, every volume reads "?".
     // With all, the boxes' lines fold away too: only the question and the
@@ -218,6 +229,7 @@ function createCompositeLines(out, getUnits, { ask }) {
     start(boxes) {
       render(boxes);
       values = valuesFor(boxes);
+      r.veil(veiled(boxes));
       r.set(values);
       r.show(true, false);
       answer.classList.add('is-off');
@@ -231,10 +243,10 @@ function createCompositeLines(out, getUnits, { ask }) {
     end(boxes, onAnswer) {
       const quiet = reducedMotion();
       const stagger = quiet ? 0 : 170;
-      setTimeout(() => r.show(['sum']), stagger);
+      setTimeout(() => r.show(['sum'], hide !== 'all'), stagger);
       setTimeout(() => r.show(['total']), 2 * stagger);
       setTimeout(() => {
-        answer.classList.remove('is-off');
+        answer.classList.toggle('is-off', hide !== 'none');
         onAnswer?.();
       }, 2 * stagger + (quiet ? 0 : 120));
     },
@@ -416,6 +428,9 @@ export function createCompositeBuild({ stage, controls, out, getSpeed, getUnits 
   const resetBtn = controls.querySelector('[data-action="reset"]');
   const lines = createCompositeLines(out, getUnits, { ask: 'What is the total volume?' });
   const composer = createComposer(controls.querySelector('[data-composer]'), { onChange: () => update() });
+  // Hide: Nothing, Total or All; H hides (as last chosen) or shows
+  const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'none', (value) => setHide(value));
+  let lastHide = 'all';
   let split = false;
   let run = null;
   let active = false;
@@ -455,6 +470,16 @@ export function createCompositeBuild({ stage, controls, out, getSpeed, getUnits 
         }
       },
     });
+  }
+
+  function setHide(value) {
+    if (value !== 'none') lastHide = value;
+    hideSeg.set(value);
+    lines.setHide(value, composer.boxes);
+    if (active && !run) lines.showAll(composer.boxes, false);
+  }
+  function toggleHide() {
+    if (active) setHide(hideSeg.value === 'none' ? lastHide : 'none');
   }
 
   function setSplit(on, redraw = true) {
@@ -501,7 +526,7 @@ export function createCompositeBuild({ stage, controls, out, getSpeed, getUnits 
       if (!active || !controls.contains(event.target)) return;
       composer.onSides();
     },
-    keys: { ' ': build, l: () => active && setSplit(!split), r: random },
+    keys: { ' ': build, l: () => active && setSplit(!split), r: random, h: toggleHide },
     setUnits: lines.setUnits,
   };
 }
@@ -512,6 +537,9 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
   const revealBtn = controls.querySelector('[data-action="reveal"]');
   const randomBtn = controls.querySelector('[data-action="random"]');
   const kindSeg = initSegmented(controls.querySelector('[data-seg="kind"]'), 'any', () => newShape());
+  // Split pulls the boxes apart (L); Reveal joins them again
+  const splitBtn = controls.querySelector('[data-toggle="split"]');
+  let split = false;
   // Hide: Total only (the boxes' sides show) or Everything (they fold away)
   const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'total', () => cover());
   timer.addControls(controls);
@@ -529,7 +557,14 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
   function cover() {
     stopRun();
     lines.cover(boxes, hideSeg.value === 'all');
-    if (active) stage.setShapes(stageShapes(boxes));
+    if (active) stage.setShapes(stageShapes(boxes, { split }));
+  }
+
+  function setSplit(on) {
+    split = on;
+    splitBtn.setAttribute('aria-pressed', String(split));
+    splitBtn.textContent = split ? 'Join' : 'Split';
+    if (active && !run) stage.setShapes(stageShapes(boxes, { split }));
   }
 
   function newShape() {
@@ -548,6 +583,7 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
     if (!active) return;
     stopRun();
     timer.stop();
+    if (split) setSplit(false);
     lines.start(boxes);
     run = runBuild({
       stage,
@@ -571,6 +607,7 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
 
   revealBtn.addEventListener('click', reveal);
   randomBtn.addEventListener('click', newShape);
+  splitBtn.addEventListener('click', () => setSplit(!split));
   cover();
 
   return {
@@ -578,7 +615,7 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
       active = true;
       // The difficulty changed in another mode: a new shape to match
       if (dealt !== getDifficulty()) newShape();
-      else stage.setShapes(stageShapes(boxes));
+      else stage.setShapes(stageShapes(boxes, { split }));
       requestAnimationFrame(lines.fit);
     },
     leave() {
@@ -589,7 +626,7 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
     },
     onSides() {},
     onDifficulty: newShape,
-    keys: { ' ': reveal, r: newShape, h: toggleHide, t: () => timer.toggle() },
+    keys: { ' ': reveal, r: newShape, h: toggleHide, l: () => active && setSplit(!split), t: () => timer.toggle() },
     stopTimer: () => timer.stop(),
     setUnits: lines.setUnits,
   };
@@ -603,6 +640,14 @@ export function createCompositeMissing({ stage, controls, out, getSpeed, getUnit
   const revealBtn = controls.querySelector('[data-action="reveal"]');
   const newBtn = controls.querySelector('[data-action="new-problem"]');
   const kindSeg = initSegmented(controls.querySelector('[data-seg="kind"]'), 'any', () => newProblem());
+  // Split pulls the boxes apart (L); Reveal joins them again
+  const splitBtn = controls.querySelector('[data-toggle="split"]');
+  let split = false;
+  // Hide: Nothing, Answer (the missing side stays "?" after Reveal) or All
+  // (the working stays hidden too: the box builds and the class counts)
+  const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'none', (value) => setHide(value));
+  let lastHide = 'all';
+  let revealed = false; // the steps are out (a reveal has finished)
   let dealt = getDifficulty();
   let problem = makeProblem(DIFFICULTY[dealt], 'any');
   let r = null;
@@ -670,8 +715,40 @@ export function createCompositeMissing({ stage, controls, out, getSpeed, getUnit
 
   function cover() {
     stopReveal();
+    revealed = false;
     render();
-    if (active) stage.setShapes(stageShapes(problem.boxes));
+    if (active) stage.setShapes(stageShapes(problem.boxes, { split }));
+  }
+
+  function setSplit(on) {
+    split = on;
+    splitBtn.setAttribute('aria-pressed', String(split));
+    splitBtn.textContent = split ? 'Join' : 'Split';
+    if (active && !buildRun) stage.setShapes(stageShapes(problem.boxes, { split }));
+  }
+
+  // After a reveal: the two steps, as far as Hide allows
+  function showSteps(stagger = 0) {
+    revealed = true;
+    const hide = hideSeg.value;
+    r.veil(hide === 'answer' ? ['side'] : []);
+    r.mask(hide === 'all');
+    if (hide === 'all') {
+      r.show(['vol', 'side'], false);
+      return;
+    }
+    r.show(['vol']);
+    if (stagger) timers.push(setTimeout(() => r.show(['side']), stagger));
+    else r.show(['side']);
+  }
+
+  function setHide(value) {
+    if (value !== 'none') lastHide = value;
+    hideSeg.set(value);
+    if (revealed) showSteps();
+  }
+  function toggleHide() {
+    if (active) setHide(hideSeg.value === 'none' ? lastHide : 'none');
   }
 
   function stopReveal() {
@@ -698,13 +775,12 @@ export function createCompositeMissing({ stage, controls, out, getSpeed, getUnit
     if (!active) return;
     stopReveal();
     render();
+    if (split) setSplit(false);
     stage.setShapes(stageShapes(problem.boxes));
     const quiet = reducedMotion();
     const stagger = quiet ? 0 : 420;
-    const showSteps = () => {
-      r.mask(false);
-      r.show(['vol']);
-      timers.push(setTimeout(() => r.show(['side']), stagger));
+    const finish = () => {
+      showSteps(stagger);
       timers.push(setTimeout(() => { if (!quiet) sound.chime(); }, stagger + 120));
     };
     buildRun = stage.build({
@@ -714,32 +790,34 @@ export function createCompositeMissing({ stage, controls, out, getSpeed, getUnit
         if (!quiet) stopSound = sound.forBuild(event, stage.style) ?? stopSound;
         if (event.type === 'done' || event.type === 'cancel') {
           buildRun = null;
-          showSteps();
+          finish();
         }
       },
     });
-    if (!buildRun) showSteps();
+    if (!buildRun) finish();
   }
 
   revealBtn.addEventListener('click', reveal);
   newBtn.addEventListener('click', newProblem);
+  splitBtn.addEventListener('click', () => setSplit(!split));
   render();
 
   return {
     enter() {
       active = true;
       if (dealt !== getDifficulty()) newProblem();
-      else stage.setShapes(stageShapes(problem.boxes));
+      else stage.setShapes(stageShapes(problem.boxes, { split }));
       requestAnimationFrame(() => r.fit());
     },
     leave() {
       stopReveal();
       active = false;
+      revealed = false;
       render();
     },
     onSides() {},
     onDifficulty: newProblem,
-    keys: { ' ': reveal, r: newProblem },
+    keys: { ' ': reveal, r: newProblem, h: toggleHide, l: () => active && setSplit(!split) },
     setUnits: () => r?.refresh(),
   };
 }
