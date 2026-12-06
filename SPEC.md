@@ -117,6 +117,7 @@ All colors for both versions live in `js/config.js` (palettes and backgrounds), 
 - **Side labels:** dimension lines with small end ticks run along one length edge, one width edge and one height edge. *(Changed 2026-12-05 from arrowheads, to match the approved redesign.)* *(Changed 2026-12-06, after the teacher found them strange in low views:)* each line runs beside its edge a fixed 26 px out (at 1920 wide) and stops short of both corners (a tenth of its length, 10 to 26 px), so two lines never meet at a corner and none strays far from the box; it is a little shorter than the edge on purpose. Its round-ended ticks are square to the line, except near the usual views, where one of the box's floor sides runs nearly square to the line on screen: there the ticks follow that side, like a drawing on the box. *(Before, the line spanned the whole edge and stood off along the floor, which in low views pushed lines far out, slanted the ticks and crowded the corners.)* Each has its length ("4 units", "4 cm" and so on), with the number in the side's color and the unit softer. The labels always face the camera and glide to clear outline edges as the box turns (length and width below, height on the left in the usual views), so they still find room upside-down. *(Fixed 2026-12-05: after a small change to a side, a label could overshoot by about a cube's width and come back. The camera now re-fits in step with the shape, so labels glide straight to their new place.)*
   - *Fixed again 2026-12-05,* after a screen recording from the teacher: a turn of about one degree could make a label jump half its width. Each label snapped between centered and left or right aligned as its line's angle crossed a threshold, and while changing edge it slid across the box and flipped to the other side of its line. Now the number always sits centered beyond the middle of its line, as far out as its own width and height need, so it moves smoothly at every angle. A label changes edge only once the other edge is clearly better (14 px), and then fades out and back in at the new edge. The gap between a line and its number is 22 px at 1920 wide, a little more room than before (`LABEL_PAD` and `LABEL_STICK` in `scene.js`). Checked by turning the box a few pixels at a time: no label moves more than 1.5 px beyond its line's own motion in a step (it was up to 128 px).
 - **No WebGL:** show one plain line, "This computer can't show 3D. Try Chrome or Edge.", instead of a blank screen.
+  - *Changed 2026-12-06, after the page came up broken and blank on a Windows computer in Chrome:* the stand-in stage had fallen behind the real one, so the page stopped loading halfway. Now any stage call is safe without 3D, and the rest of the page (sides, working, Settings) works around a note on the stage: what's wrong ("3D is turned off in this browser", "This browser's 3D is too old" when only WebGL 1 is there, or "This computer's graphics can't draw the boxes" when a shader won't compile), one thing to do (turn on graphics acceleration in Chrome's or Edge's Settings, or ask IT to allow WebGL when the browser says a policy turned it off), and the browser's own reason in small type, for whoever fixes it. `js/no-3d.js`.
 
 ### 3.2 Cubes or solid
 
@@ -403,6 +404,7 @@ volume-builder/
   js/config.js          CUBE_LIMIT = 12, MAX_SIDE = 100, HUNT_MAX = 1000, timings and colors
   js/main.js            starts the app, switches modes, saves settings
   js/scene.js           Three.js scene, camera, drawing the labels, transitions, Level and Pause
+  js/no-3d.js           without 3D: the note on the stage and a stage that does nothing (added 2026-12-06)
   js/side-labels.js     side labels: each dimension line's edge, place, ticks and number, pure geometry (moved out of scene.js 2026-12-06)
   js/flash.js           the Flash mode's cover: a timed flash, Show and Hide (added 2026-12-06)
   js/modes/flash.js     the Flash mode, one box (added 2026-12-06)
@@ -502,5 +504,4 @@ Write it in plain language for a tech novice or intermediate user. Use short num
 - Free building cube by cube (the chisel only takes cubes away)
 - Shapes with more than three boxes, or a cut-out from B or C
 - Composite Find
-- Showing a second way to split the same composite shape (a good idea for later)
 - Languages other than English

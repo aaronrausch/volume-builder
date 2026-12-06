@@ -125,7 +125,7 @@ Shortcuts do nothing while you are typing in a number box, so typing a number ne
 ## Troubleshooting
 
 - **Blank screen:** if you opened `index.html` by double-clicking, use the web address or a local server instead (see above). Otherwise, update your browser. Chrome, Edge, Safari and Firefox all work.
-- **The controls show, but there is no 3D box:** the browser needs graphics acceleration (WebGL). In Chrome or Edge, go to Settings → System, turn on **Use graphics acceleration when available**, and restart the browser.
+- **The controls show, but there is no 3D box:** the browser needs graphics acceleration (WebGL), and the stage says what's wrong. In Chrome, go to Settings → System (in Edge, Settings → System and performance), turn on **Use graphics acceleration when available**, and restart the browser. If the small line under the note says a policy turned it off, the school's tech team has to allow WebGL. To see more, open `chrome://gpu` and look at the WebGL and WebGL2 lines.
 - **No sound:** check that the speaker button at the top right isn't muted (or press **M**). Click once anywhere on the page, because browsers block sound until you click. Then check the computer's volume.
 - **The school network blocks `github.io`:** ask your tech team to allow your site's address, or run it from your laptop (see **Try it on your own computer**).
 - **A build seems stuck:** it may be paused. Press **P**, or click the play button beside the views.

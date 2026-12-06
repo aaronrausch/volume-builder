@@ -25,6 +25,7 @@ import { SolidBox } from './solid.js';
 import { colorSet, backgroundColor, resolveSet, bandMode, floorColor, BLOCK_STYLES } from './shading.js';
 import { createTurnControls } from './turn.js';
 import { LABEL, edgeChoices, edgeEnds, chooseEdge, sameEdge, floorSteps, labelLayout } from './side-labels.js';
+import { why3D, showNo3D, stubStage } from './no-3d.js';
 
 const DEG = Math.PI / 180;
 
@@ -72,19 +73,17 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-  } catch {
-    const note = document.createElement('p');
-    note.className = 'no-webgl';
-    note.textContent = "This computer can't show 3D. Try Chrome or Edge.";
-    stage.append(note);
-    const nothing = () => {};
-    return {
-      ok: false, setShapes: nothing, setForceSolid: nothing, setView: nothing, turn: nothing, tilt: nothing, level: nothing,
-      setUnits: nothing, setLabels: nothing, setTheme: nothing, setPalette: nothing, setBackground: nothing, setBlocks: nothing, screenBox: () => null,
-      build: () => null, grow: () => null, cancelBuild: nothing, pause: nothing, onPlay: nothing, onOrient: nothing,
-      style: 'cubes', building: false, paused: false,
-    };
+  } catch (error) {
+    const why = why3D();
+    showNo3D(stage, { ...why, reason: why.reason || error?.message || '' });
+    return stubStage({ dragArea, cubeLimit: CUBE_LIMIT });
   }
+  // A shader this computer's graphics can't compile: say so on the stage
+  renderer.debug.onShaderError = (gl, program, vs, fs) => {
+    const log = [fs, vs].map((s) => (gl.getShaderParameter(s, gl.COMPILE_STATUS) ? '' : gl.getShaderInfoLog(s) ?? '')).join(' ').trim();
+    console.error('Volume Builder: a shader failed to compile.', log || gl.getProgramInfoLog(program));
+    showNo3D(stage, { what: 'shader', reason: log.split('\n')[0] || gl.getProgramInfoLog(program) || '' });
+  };
 
   renderer.setClearColor(0x000000, 0);
   renderer.autoClear = false;

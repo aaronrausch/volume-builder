@@ -1018,15 +1018,20 @@ html:not(.ready) .stage-canvas { opacity: 0; }
 }
 /* The chisel: over a cube the pointer becomes a crosshair */
 .stage-drag.is-carving, .stage-drag.is-carving:active { cursor: crosshair; }
+/* When the browser won't draw 3D: what's wrong, what to do, the browser's reason */
 .no-webgl {
   position: absolute;
   left: 50%;
   top: 45%;
   transform: translate(-50%, -50%);
-  color: var(--muted);
-  font-size: var(--fs-prompt);
-  white-space: nowrap;
+  width: min(80%, calc(760 * var(--u)));
+  text-align: center;
+  z-index: 3;
 }
+.no-webgl p { margin: 0; text-wrap: balance; }
+.no-webgl .no-webgl-title { color: var(--text); font-size: var(--fs-prompt); }
+.no-webgl .no-webgl-todo { color: var(--muted); margin-top: calc(14 * var(--u)); }
+.no-webgl .no-webgl-why { color: var(--muted); opacity: 0.7; font-size: 0.8em; margin-top: calc(18 * var(--u)); overflow-wrap: anywhere; }
 .dim { color: var(--side, var(--text)); }
 .dim-line { stroke: currentColor; stroke-opacity: 0.6; stroke-linecap: round; stroke-width: max(1px, calc(1.5 * var(--u))); fill: none; }
 /* Settings: thinner or thicker label lines */
