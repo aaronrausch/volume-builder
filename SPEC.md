@@ -389,13 +389,15 @@ volume-builder/
   css/styles.css
   js/config.js          CUBE_LIMIT = 12, MAX_SIDE = 100, HUNT_MAX = 1000, timings and colors
   js/main.js            starts the app, switches modes, saves settings
-  js/scene.js           Three.js scene, camera, labels, transitions, Level and Pause
+  js/scene.js           Three.js scene, camera, drawing the labels, transitions, Level and Pause
+  js/side-labels.js     side labels: each dimension line's edge, place, ticks and number, pure geometry (moved out of scene.js 2026-12-06)
+  js/flash.js           Flash in Solve: show the box, then cover it (added 2026-12-06)
   js/turn.js            drag to turn any way, flick inertia, wheel and pinch zoom
   js/anim.js            the one animation engine: easing, tweens, frame loop, and the playback clock Pause stops
   js/shading.js         palettes, face colors, crisp edge lines and cube styles, shared by cubes and solid
   js/block-tiles.js     the small cube-style pictures in Settings (added 2026-12-05)
   js/color.js           layer gradients in OKLCH, for the layer palettes (added 2026-12-05)
-  js/composite.js       composite shapes: placing, checking, cut-outs, random shapes, what the class can see (added 2026-12-05)
+  js/composite.js       composite shapes: placing, checking, cut-outs, random shapes, what the class can see (added 2026-12-05), another way to split (added 2026-12-06)
   js/cubes.js           instanced cube rendering and cube build animation, hidden cubes, picking a cube for the chisel
   js/solid.js           solid prism, grid shader, solid build animation
   js/math.js            pure functions only (see below)
@@ -412,6 +414,8 @@ volume-builder/
   tests/math.test.js    run with: node --test
   tests/color.test.js
   tests/composite.test.js
+  tests/side-labels.test.js
+  tests/index.js        loads every test file, for any Node version
   LICENSES.md           Three.js (MIT) and Lexend (OFL)
   README.md
   screenshot.jpg        the README's picture

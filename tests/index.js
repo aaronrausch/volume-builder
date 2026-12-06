@@ -4,3 +4,4 @@
 import './math.test.js';
 import './color.test.js';
 import './composite.test.js';
+import './side-labels.test.js';

@@ -24,6 +24,7 @@ import { CubeBox, cubeSlot } from './cubes.js';
 import { SolidBox } from './solid.js';
 import { colorSet, backgroundColor, resolveSet, bandMode, floorColor, BLOCK_STYLES } from './shading.js';
 import { createTurnControls } from './turn.js';
+import { LABEL, edgeChoices, edgeEnds, chooseEdge, sameEdge, floorSteps, labelLayout } from './side-labels.js';
 
 const DEG = Math.PI / 180;
 
@@ -46,10 +47,6 @@ const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 const RADIUS = 1000; // camera distance; an orthographic camera only needs it out of the way
 const NS = 'http://www.w3.org/2000/svg';
-// Side labels: the gap between a dimension line and its number, and how much
-// better (in px at 1920 wide) another edge must be before a label moves there
-const LABEL_PAD = 22;
-const LABEL_STICK = 14;
 
 function svg(tag, attrs = {}, ...children) {
   const node = document.createElementNS(NS, tag);
@@ -60,7 +57,6 @@ function svg(tag, attrs = {}, ...children) {
 
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
-const smoothstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const smooth = (t) => t * t * (3 - 2 * t);
 const linear = (t) => t;
 // How tall a box of height h stands with sep cubes between its layers
@@ -1344,35 +1340,16 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
       // it never slides across the box or jumps.
       const vis = item.vis; // 1 if the viewer sees the right, top or front face, −1 the other
       for (let i = 0; i < 3; i++) if (Math.abs(toward[i]) > 1e-3) vis[i] = Math.sign(toward[i]);
-      const side = (s, lo, len) => lo + ((s + 1) / 2) * len;
-      const [x0, y0, z0] = at;
-      const [l, w, h] = size;
-      const [sx, sy, sz] = vis;
-      // Each side's edge from two signs: length edges pick y and z, width
-      // edges x and y, height edges x and z
-      const ends = [
-        ([a, b]) => [[x0, side(a, y0, h), side(b, z0, w)], [x0 + l, side(a, y0, h), side(b, z0, w)]],
-        ([a, b]) => [[side(a, x0, l), side(b, y0, h), z0], [side(a, x0, l), side(b, y0, h), z0 + w]],
-        ([a, b]) => [[side(a, x0, l), y0, side(b, z0, w)], [side(a, x0, l), y0 + h, side(b, z0, w)]],
-      ];
-      const choices = [[[-sy, sz], [sy, -sz]], [[sx, -sy], [-sx, sy]], [[-sx, sz], [sx, -sz]]];
+      const choices = edgeChoices(vis);
+      // Lower on screen, or further left for the height
       const score = (i, signs) => {
-        const [p, q] = ends[i](signs);
+        const [p, q] = edgeEnds(i, signs, at, size);
         const m = toScreen((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2);
-        return i === 2 ? -m[0] : m[1]; // lower on screen, or further left
+        return i === 2 ? -m[0] : m[1];
       };
-      const sameEdge = (a, b) => Boolean(a) && a[0] === b[0] && a[1] === b[1];
-      const off = 26 * u;          // the dimension line's distance from the box
-      const pad = LABEL_PAD * u;   // the number's distance from its line
-      const fs = 30 * u;           // --fs-dim
+      const th = 0.7 * 30 * u; // --fs-dim's digits, from the baseline to their tops
       item.dims.forEach((d, i) => {
-        const [c0, c1] = choices[i];
-        const s0 = score(i, c0);
-        const s1 = score(i, c1);
-        const stick = LABEL_STICK * u;
-        let best = s0 >= s1 ? c0 : c1;
-        if (sameEdge(d.want, c0) && s0 > s1 - stick) best = c0;
-        else if (sameEdge(d.want, c1) && s1 > s0 - stick) best = c1;
+        const best = chooseEdge(d.want, choices[i], choices[i].map((c) => score(i, c)), LABEL.stick * u);
         d.want = best;
         if (!d.shown || reducedMotion()) {
           d.shown = best;
@@ -1391,55 +1368,22 @@ export function createStage({ host, stage, dragArea, solidTag, theme = 'dark', p
           d.g.style.opacity = '0';
           return;
         }
-        const [p, q] = ends[i](d.shown);
+        const [p, q] = edgeEnds(i, d.shown, at, size);
         const a = toScreen(...p);
         const b = toScreen(...q);
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        let n = len > 1e-3 ? [-(b[1] - a[1]) / len, (b[0] - a[0]) / len] : [0, 1];
-        const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        // Away from the box; kept as it was while the edge is end-on
-        const away = n[0] * (mid[0] - center[0]) + n[1] * (mid[1] - center[1]);
-        if (Math.abs(away) > 2 * u) d.out = Math.sign(away);
-        n = [n[0] * d.out, n[1] * d.out];
-        // The line runs beside its edge, a fixed distance straight out, and
-        // stops short of both corners, so two lines never meet at a corner
-        // and nothing reaches far from the box. *(Changed 2026-12-06: the line
-        // spanned the whole edge and stood off along the floor, which pushed
-        // it far out in low views.)*
-        const gap = Math.min(Math.max(len * 0.1, 10 * u), 26 * u);
-        const along = len > 1e-3 ? [(b[0] - a[0]) / len, (b[1] - a[1]) / len] : [0, 0];
-        const A = [a[0] + n[0] * off + along[0] * gap, a[1] + n[1] * off + along[1] * gap];
-        const B = [b[0] + n[0] * off - along[0] * gap, b[1] + n[1] * off - along[1] * gap];
-        // End ticks: square to the line, except near the usual views, where
-        // one of the box's own floor sides runs nearly square to it; there the
-        // ticks follow that side, like a drawing on the box.
-        const [sa, sb] = d.shown;
-        const axes = [[[0, 0, sb]], [[sa, 0, 0]], [[sa, 0, 0], [0, 0, sb]]][i];
-        const fit = axes.map((dir) => {
+        const floorDirs = floorSteps(i, d.shown).map((dir) => {
           const e = toScreen(p[0] + dir[0], p[1] + dir[1], p[2] + dir[2]);
-          const v = [e[0] - a[0], e[1] - a[1]];
-          const lv = Math.hypot(v[0], v[1]);
-          return lv > 1e-6 ? { v: [v[0] / lv, v[1] / lv], cos: (v[0] * n[0] + v[1] * n[1]) / lv } : { v: n, cos: 0 };
-        }).reduce((best, c) => (c.cos > best.cos ? c : best));
-        const k = smoothstep(0.78, 0.86, fit.cos);
-        let t = [n[0] + (fit.v[0] - n[0]) * k, n[1] + (fit.v[1] - n[1]) * k];
-        const lt = Math.hypot(t[0], t[1]) || 1;
-        t = [t[0] / lt, t[1] / lt];
-        const tick = 7 * u;
+          return [e[0] - a[0], e[1] - a[1]];
+        });
+        const lay = labelLayout({ a, b, center, out: d.out, floor: floorDirs, u, textW: textWidth(d), textH: th });
+        d.out = lay.out;
+        const [A, B] = lay.line;
         d.line.setAttribute('points', `${fmt(A)} ${fmt(B)}`);
-        d.t1.setAttribute('points', `${fmt([A[0] - t[0] * tick, A[1] - t[1] * tick])} ${fmt([A[0] + t[0] * tick, A[1] + t[1] * tick])}`);
-        d.t2.setAttribute('points', `${fmt([B[0] - t[0] * tick, B[1] - t[1] * tick])} ${fmt([B[0] + t[0] * tick, B[1] + t[1] * tick])}`);
-        // The number sits beyond its line, centered on the line's middle, as
-        // far out as its own size needs: its nearest edge is always 'pad'
-        // from the line. This changes smoothly as the box turns (a label used
-        // to snap between centered and left or right aligned).
-        const tw = textWidth(d);
-        const th = 0.7 * fs; // digits, from the baseline to their tops
-        const lineMid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
-        const reach = pad + Math.abs(n[0]) * tw / 2 + Math.abs(n[1]) * th / 2;
-        d.text.setAttribute('x', (lineMid[0] + n[0] * reach).toFixed(1));
-        d.text.setAttribute('y', (lineMid[1] + n[1] * reach + th / 2).toFixed(1));
-        d.g.style.opacity = String(clamp01((len - 18 * u) / (30 * u)) * item.fade * d.f);
+        d.t1.setAttribute('points', lay.ticks[0].map(fmt).join(' '));
+        d.t2.setAttribute('points', lay.ticks[1].map(fmt).join(' '));
+        d.text.setAttribute('x', lay.text[0].toFixed(1));
+        d.text.setAttribute('y', lay.text[1].toFixed(1));
+        d.g.style.opacity = String(lay.show * item.fade * d.f);
       });
 
       placed.push({ item, hull: hull(pts), center, minX, maxX, minY, maxY });
