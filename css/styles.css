@@ -972,6 +972,46 @@ html:not(.ready) .stage-canvas { opacity: 0; }
   touch-action: none;
 }
 .stage-drag:active { cursor: grabbing; }
+
+/* Flash: the box shows for a moment, then a cover hides it (the picture,
+   its labels and glow), leaving a closed eye where it was */
+.stage-canvas, .stage-tag { transition: opacity 200ms var(--ease); }
+:root[data-flash="hidden"] .stage-canvas,
+:root[data-flash="hidden"] .stage-tag { opacity: 0; transition-duration: 350ms; }
+.stage-cover {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: calc(128 * var(--u));
+  height: calc(128 * var(--u));
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: var(--hair) dashed transparent;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 350ms var(--ease), border-color var(--t-ui) var(--ease);
+}
+.stage-cover svg { width: 62%; height: 62%; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-flash="hidden"] .stage-cover { opacity: 0.7; pointer-events: auto; cursor: pointer; }
+:root[data-flash="hidden"] .stage-cover:hover { opacity: 1; border-color: var(--line-strong); }
+/* Flash's button: a bar along its foot runs down while the box shows */
+.flash-btn { position: relative; overflow: hidden; }
+.flash-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(4 * var(--u));
+  background: var(--cue);
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+}
 /* The chisel: over a cube the pointer becomes a crosshair */
 .stage-drag.is-carving, .stage-drag.is-carving:active { cursor: crosshair; }
 .no-webgl {

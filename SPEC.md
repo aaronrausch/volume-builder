@@ -234,6 +234,7 @@ The mode tabs are Build, Solve, Find and Missing side. *(Renamed 2026-12-05 from
 - The box appears already built. The teacher can still rotate it.
 - The right column asks "What is the volume?" over a dashed Volume card that reads "?" with "l × w × h" under it.
 - **Timer:** the choices are 15, 30 or 60 seconds (default 30). A stopwatch sits in the page's bottom-right corner, well below the volume and the working *(moved 2026-12-05 from the stage's top left)*: a crown and side button on top, one segment per second around its face, and the time in the middle as a clock ("0:30"). Segments go out one by one, clockwise from the top. The last 5 seconds turn coral, with a soft tick each second, and a chime plays at zero. The timer doesn't reveal the answer by itself. *(Changed 2026-12-05: a plain ring with "30" in the top right read like a measurement next to the volume. Fixed the same day: each second used to blink white; now each segment fades out over a fixed track.)* Settings can hide the timer.
+- **Flash** *(added 2026-12-06, key F)*, beside Reveal: a quick image. The box shows for 3 seconds (a bar along the button's foot runs down), then a cover hides it, the labels and glow too, leaving a closed eye where it was, so the class works from what they saw. Flash again shows it again; pressed while the box shows, it covers at once. A new box stays covered until the next Flash. Reveal, a click on the eye, or leaving the mode takes the cover away. After a Reveal, Flash starts the box over, answer hidden.
 - **Reveal:** the box rebuilds with the full build animation while the card counts the cubes, the working appears, and the highlighter fills the card.
 
 ### 4.3 Find (same-volume hunt)
@@ -277,7 +278,7 @@ The mode tabs are Build, Solve, Find and Missing side. *(Renamed 2026-12-05 from
 
 - **New shape** (key R) deals a random shape: 2 boxes, 3 boxes, Cut out, or Mix. Difficulty is up to 5, up to 8, up to 12 or Big, as in Solve. A new difficulty deals a new shape when you come back.
 - Random shapes never hide a box: from the start view, each box (and each notch) must show at least 35% of its top, front and right faces, weighted by area. This is checked by stepping a ray from points on each face toward the camera (`visibleShares` and `clearView` in `composite.js`).
-- **Solve** works as in section 4.2, with the timer: Reveal builds the shape and fills in the lines.
+- **Solve** works as in section 4.2, with the timer and Flash *(Flash added 2026-12-06)*: Reveal builds the shape and fills in the lines.
   - **Hide** *(added 2026-12-05, key H)*: Total only (the boxes' lines show their sides, every volume "?") or Everything (the boxes' lines fold away, leaving the question and the "?" total). Composite shapes have no side labels, so the lines gave the sides away; with Everything the class counts from the picture. Reveal brings each line back as its box lands.
 - **Missing side:** the total and every side but one are given; the missing side shows "?" in its box's line. Reveal builds that box again, works out its volume from the total, then the side from its volume.
   - **Hide** *(added 2026-12-05, key H)*: Nothing, Answer or All. Answer shows the working but keeps "?" for the side; All keeps the working folded away too.
@@ -344,6 +345,7 @@ One cube always equals one cubic unit of the chosen kind. The setting applies to
 | J | Composite on or off *(added 2026-12-05)* |
 | R | Random box (Build and Solve), Random shape or New shape (Composite), or New problem (Missing side) |
 | T | Start or stop the timer (Solve) |
+| F | Flash: show the box for 3 seconds, then cover it (Solve) *(added 2026-12-06)* |
 | C | Next box colors (Shift+C goes back) |
 | B | Next cube style: Smooth, Snap, Mixed, Worn, Pixel, Wood, Patterns (Shift+B goes back) *(added 2026-12-05)* |
 | D | Light or dark |

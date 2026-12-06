@@ -9,7 +9,7 @@ Volume Builder is a projector tool for teaching the volume of boxes (rectangular
 **The four modes**
 
 - **Build:** set the length, width and height, then watch the box build itself. Random box and Reset pick a new box, and the Chisel takes cubes out.
-- **Solve:** the class works out the volume first, then you reveal it. There is an optional timer.
+- **Solve:** the class works out the volume first, then you reveal it. There is an optional timer, and **Flash** shows the box for 3 seconds before covering it, for a quick look.
 - **Find:** find every box with a given volume (for example, every box that holds 24 cubes).
 - **Missing side:** you know the volume and two sides. Find the third.
 
@@ -110,6 +110,7 @@ Press **?** in the app to see these on screen.
 | J | Composite on or off |
 | R | Random box, Random shape or New shape, or New problem (Missing side) |
 | T | Start or stop the timer (Solve) |
+| F | Flash: show the box for 3 seconds, then cover it (Solve) |
 | C | Next box colors (Shift + C goes back) |
 | B | Next cube style: snap cubes, pixel, wood… (Shift + B goes back) |
 | D | Light or dark |

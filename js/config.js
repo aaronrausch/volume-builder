@@ -49,6 +49,7 @@ export const DEFAULTS = {
 export const HUNT_QUICK_PICKS = [12, 24, 36, 48, 60, 64];
 export const TIMER_CHOICES = [15, 30, 60];
 export const TIMER_TICKS = 5; // soft tick in each of the last 5 seconds
+export const FLASH_MS = 3000; // Flash in Solve: how long the box shows before the cover
 
 // Random box sizes for Predict and Missing side. Big boxes always show as solids.
 export const DIFFICULTY = {

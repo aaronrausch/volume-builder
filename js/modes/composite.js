@@ -13,6 +13,7 @@ import { tween, reducedMotion } from '../anim.js';
 import { h, readSides, createReadout, initSegmented, plural, prompt, workRow, card, DIMS } from '../ui.js';
 import { placeParts, compositeVolume, sizeLimits, isValid, findSpot, randomComposite, TAGS } from '../composite.js';
 import * as sound from '../sound.js';
+import { createFlash } from '../flash.js';
 
 const IDS = ['main', 'b', 'c'];
 const COLORS = ['normal', 'highlight', 'third'];
@@ -543,6 +544,11 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
   // Hide: Total only (the boxes' sides show) or Everything (they fold away)
   const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'total', () => cover());
   timer.addControls(controls);
+  // Flash: the shape shows for a moment, then hides; after a Reveal it starts over
+  let revealed = false;
+  const flash = createFlash(controls.querySelector('[data-action="flash"]'), {
+    onShow: () => { if (revealed) cover(); },
+  });
   const lines = createCompositeLines(out, getUnits, { ask: 'What is the total volume?' });
   let dealt = getDifficulty(); // the difficulty this shape was dealt at
   let boxes = randomComposite(Math.random, DIFFICULTY[dealt], 'any');
@@ -556,6 +562,7 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
 
   function cover() {
     stopRun();
+    revealed = false;
     lines.cover(boxes, hideSeg.value === 'all');
     if (active) stage.setShapes(stageShapes(boxes, { split }));
   }
@@ -583,6 +590,8 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
     if (!active) return;
     stopRun();
     timer.stop();
+    flash.clear();
+    revealed = true;
     if (split) setSplit(false);
     lines.start(boxes);
     run = runBuild({
@@ -621,12 +630,13 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
     leave() {
       stopRun();
       timer.stop();
+      flash.clear();
       active = false;
       cover();
     },
     onSides() {},
     onDifficulty: newShape,
-    keys: { ' ': reveal, r: newShape, h: toggleHide, l: () => active && setSplit(!split), t: () => timer.toggle() },
+    keys: { ' ': reveal, r: newShape, h: toggleHide, l: () => active && setSplit(!split), t: () => timer.toggle(), f: () => active && flash.show() },
     stopTimer: () => timer.stop(),
     setUnits: lines.setUnits,
   };
