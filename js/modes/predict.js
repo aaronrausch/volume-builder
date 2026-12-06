@@ -1,9 +1,12 @@
 // Predict mode: a box appears already built, the class predicts its volume,
 // then Reveal rebuilds it with the full build animation and the equations.
 //
-// Hide: "Total only" shows the side lengths and puts "?" in the equations.
-// "Everything" also turns the side labels and fields into "?", so the class
-// counts from the picture. Big boxes (drawn as solids) leave it out.
+// Hide, as in every mode: before Reveal the volume always reads "?".
+// Nothing: Reveal shows it all. Answer: the volume stays "?" after Reveal
+// too, so the class finishes the multiplication. All: the side labels and
+// fields read "?" as well, and the working stays folded away, so the class
+// counts from the picture. H hides (as last chosen) or shows. Big boxes
+// (solids, too many cubes to count) leave All out.
 
 import { CUBE_LIMIT, DEFAULTS, DIFFICULTY, SPEEDS, TIMER_TICKS } from '../config.js';
 import { randomBox, sameBox } from '../math.js';
@@ -17,7 +20,8 @@ export function createPredictMode({ stage, controls, out, timer, getSpeed, getUn
   const steppers = [...sidesBox.querySelectorAll('.stepper')];
   const randomBtn = controls.querySelector('[data-action="random"]');
   const revealBtn = controls.querySelector('[data-action="reveal"]');
-  const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'total', () => cover());
+  let lastHide = 'all';
+  const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'none', (value) => setHide(value));
   timer.addControls(controls);
   // Flash: the box shows for a moment, then hides; after a Reveal it starts over
   const flash = createFlash(controls.querySelector('[data-action="flash"]'), {
@@ -31,13 +35,29 @@ export function createPredictMode({ stage, controls, out, timer, getSpeed, getUn
   let stopRise = () => {};
 
   const sides = () => readSides(sidesBox);
-  // Big boxes show as solids, too many cubes to count, so "Everything" is left out
+  // Big boxes show as solids, too many cubes to count, so All is left out
   const isBig = () => sides().some((v) => v > CUBE_LIMIT);
-  const hideAll = () => hideSeg.value === 'all' && !revealed;
+  const hideAll = () => hideSeg.value === 'all';
+  const labels = (size = sides()) => (hideAll() ? ['?', '?', '?'] : size);
 
   function shapes() {
     const size = sides();
-    return [{ id: 'main', at: [0, 0, 0], size, labels: hideAll() ? ['?', '?', '?'] : size }];
+    return [{ id: 'main', at: [0, 0, 0], size, labels: labels(size) }];
+  }
+
+  function setHide(value) {
+    if (value === 'all' && isBig()) value = 'answer';
+    if (value !== 'none') lastHide = value;
+    hideSeg.set(value);
+    lines.setHide(value);
+    if (!revealed) {
+      cover();
+      return;
+    }
+    // After Reveal: hide or show in place
+    steppers.forEach((s) => s.setHidden(hideAll()));
+    stage.setLabels('main', labels());
+    if (!building) lines.showAll(sides(), true);
   }
 
   function stopBuild() {
@@ -52,9 +72,12 @@ export function createPredictMode({ stage, controls, out, timer, getSpeed, getUn
     stopBuild();
     const big = isBig();
     hideSeg.setDisabled('all', big);
-    if (big && hideSeg.value === 'all') hideSeg.set('total');
+    if (big && hideAll()) {
+      hideSeg.set('answer');
+      lines.setHide('answer');
+    }
     revealed = false;
-    steppers.forEach((s) => s.setHidden(hideSeg.value === 'all'));
+    steppers.forEach((s) => s.setHidden(hideAll()));
     lines.showAll(sides(), false);
     lines.mask(true);
     if (active) stage.setShapes(shapes());
@@ -75,7 +98,6 @@ export function createPredictMode({ stage, controls, out, timer, getSpeed, getUn
     timer.stop();
     flash.clear();
     revealed = true;
-    steppers.forEach((s) => s.setHidden(false));
     stage.setShapes(shapes());
     lines.startBuild(sides());
     building = true;
@@ -97,11 +119,9 @@ export function createPredictMode({ stage, controls, out, timer, getSpeed, getUn
     cover();
   }
 
-  // H: switch between "Total only" and "Everything"
+  // H: hide (as last chosen) or show
   function toggleHide() {
-    if (!active || isBig()) return;
-    hideSeg.set(hideSeg.value === 'all' ? 'total' : 'all');
-    cover();
+    if (active) setHide(hideSeg.value === 'none' ? lastHide : 'none');
   }
 
   randomBtn.addEventListener('click', newBox);

@@ -95,7 +95,7 @@ Press **?** in the app to see these on screen.
 |---|---|
 | Space | Build, or Reveal (Solve, Missing side), or Check (Find) |
 | P | Pause or play a build or reveal |
-| H | Hide or show the answer, in every mode (in Find, how many boxes there are) |
+| H | Hide or show, in every mode: Nothing, Answer or All (in Find, how many boxes there are) |
 | L | Separate or join the layers (Build); Split or Join (Composite) |
 | W | Another way: split the same composite shape into other boxes |
 | X | Show or hide the hidden cubes (Build) |

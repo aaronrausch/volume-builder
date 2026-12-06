@@ -43,14 +43,17 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits, laye
 
   const lines = createVolumeLines(out, getUnits);
   lines.setAxis(axis);
-  // Hide: Nothing, Volume (the volume reads "?") or All (the working folds
-  // away too), for the class to work it out before the teacher shows it
+  // Hide: Nothing, Answer (the volume reads "?") or All (the working folds
+  // away and the side labels read "?" too, so the class counts from the
+  // picture), for the class to work it out before the teacher shows it.
+  // The side fields stay: they're the teacher's.
   let lastHide = 'all';
   const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'none', (value) => setHide(value));
   function setHide(value) {
     if (value !== 'none') lastHide = value;
     hideSeg.set(value);
     lines.setHide(value);
+    stage.setLabels('main', labels());
     if (!building) showAll(true);
   }
   // H: hide (as last chosen) or show
@@ -82,9 +85,12 @@ export function createBuildMode({ stage, controls, out, getSpeed, getUnits, laye
 
   // ---------- The box ----------
 
+  // The side labels on the box: "?" while Hide is All
+  const labels = (size = sides()) => (hideSeg.value === 'all' ? ['?', '?', '?'] : size);
+
   function shapes() {
     const size = sides();
-    return [{ id: 'main', at: [0, 0, 0], size, labels: size, sep: layers ? LAYER_GAP : 0, layerAxis: axis, ghost: hidden, removed: taken() }];
+    return [{ id: 'main', at: [0, 0, 0], size, labels: labels(size), sep: layers ? LAYER_GAP : 0, layerAxis: axis, ghost: hidden, removed: taken() }];
   }
 
   // Too many layers to pull apart: the button (and its menu) step aside

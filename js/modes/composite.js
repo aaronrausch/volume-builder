@@ -173,10 +173,12 @@ function createCompositeLines(out, getUnits, { ask }) {
   let answer = null;
   let key = '';
   let values = {};
-  // Composite Build's Hide: 'none', 'total' (the total reads "?") or 'all'
-  // (every volume reads "?" and the sum folds away)
+  // Hide, as in every mode: 'none', 'answer' (the total reads "?") or 'all'
+  // (the boxes' lines and the sum fold away too, leaving the question and
+  // the "?" total, so the class counts from the picture)
   let hide = 'none';
   const veiled = (boxes) => (hide === 'none' ? [] : ['V', ...(hide === 'all' ? boxes.map((_, i) => `V${i}`) : [])]);
+  const lineSteps = (boxes) => boxes.map((_, i) => `b${i}`);
 
   function valuesFor(boxes) {
     const v = {};
@@ -227,24 +229,24 @@ function createCompositeLines(out, getUnits, { ask }) {
       r.veil(veiled(boxes));
       r.set(values, animate && !fresh);
       r.show(steps(boxes));
-      if (hide === 'all') r.show(['sum'], false);
+      if (hide === 'all') r.show([...lineSteps(boxes), 'sum'], false);
       answer.classList.toggle('is-off', hide !== 'none'); // a hidden total stays an empty, dashed card
     },
-    // Composite Build's Hide (see above); call showAll after, unless a build is running
+    // Hide (see above); call showAll (or cover) after, unless a build is running
     setHide(next, boxes) {
       hide = next;
       r?.veil(veiled(boxes));
     },
-    // Predict before Reveal: the boxes' sides show, every volume reads "?".
-    // With all, the boxes' lines fold away too: only the question and the
+    // Solve before Reveal: the boxes' sides show, every volume reads "?".
+    // With All, the boxes' lines fold away too: only the question and the
     // "?" total, so the class counts from the picture.
-    cover(boxes, all = false) {
+    cover(boxes) {
       render(boxes);
       values = valuesFor(boxes);
       r.mask(false);
       r.set(values);
       r.show(true, false);
-      r.show([...(all ? [] : boxes.map((_, i) => `b${i}`)), 'total']);
+      r.show([...(hide === 'all' ? [] : lineSteps(boxes)), 'total']);
       for (const el of out.querySelectorAll('.work-list .n:not(.len):not(.wid):not(.hgt), .card-value .n')) el.textContent = '?';
       answer.classList.add('is-off');
     },
@@ -257,15 +259,16 @@ function createCompositeLines(out, getUnits, { ask }) {
       r.show(true, false);
       answer.classList.add('is-off');
     },
-    // Box i is in place: its line appears
+    // Box i is in place: its line appears (unless Hide is All)
     part(i) {
       r.set(values);
-      r.show([`b${i}`]);
+      r.show([`b${i}`], hide !== 'all');
     },
     // Then the sum, and the highlighter fills the card
     end(boxes, onAnswer) {
       const quiet = reducedMotion();
       const stagger = quiet ? 0 : 170;
+      r.show(lineSteps(boxes), hide !== 'all'); // in case Hide changed during the build
       setTimeout(() => r.show(['sum'], hide !== 'all'), stagger);
       setTimeout(() => r.show(['total']), 2 * stagger);
       setTimeout(() => {
@@ -572,8 +575,11 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
   // Split pulls the boxes apart (L); Reveal joins them again
   const splitBtn = controls.querySelector('[data-toggle="split"]');
   let split = false;
-  // Hide: Total only (the boxes' sides show) or Everything (they fold away)
-  const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'total', () => cover());
+  // Hide, as in every mode: Nothing, Answer (the total stays "?" after
+  // Reveal) or All (the boxes' lines stay folded away too, so the class
+  // counts from the picture). H hides (as last chosen) or shows.
+  let lastHide = 'all';
+  const hideSeg = initSegmented(controls.querySelector('[data-seg="hide"]'), 'none', (value) => setHide(value));
   timer.addControls(controls);
   // Flash: the shape shows for a moment, then hides; after a Reveal it starts over
   let revealed = false;
@@ -607,7 +613,7 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
   function cover() {
     stopRun();
     revealed = false;
-    lines.cover(shown(), hideSeg.value === 'all');
+    lines.cover(shown());
     if (active) stage.setShapes(stageShapes(shown(), { split }));
   }
 
@@ -653,11 +659,16 @@ export function createCompositePredict({ stage, controls, out, timer, getSpeed, 
     });
   }
 
-  // H: switch between "Total only" and "Everything"
+  function setHide(value) {
+    if (value !== 'none') lastHide = value;
+    hideSeg.set(value);
+    lines.setHide(value, shown());
+    if (!revealed) cover();
+    else if (!run) lines.showAll(shown(), true);
+  }
+  // H: hide (as last chosen) or show
   function toggleHide() {
-    if (!active) return;
-    hideSeg.set(hideSeg.value === 'all' ? 'total' : 'all');
-    cover();
+    if (active) setHide(hideSeg.value === 'none' ? lastHide : 'none');
   }
 
   revealBtn.addEventListener('click', reveal);

@@ -464,7 +464,7 @@ export function createVolumeLines(out, getUnits, { ask = null } = {}) {
     kind: 'answer is-off',
   });
   answer.querySelector('.card-work').classList.add('stack');
-  // Build's Hide: 'none', 'volume' (the volume and the layers' total read
+  // Hide: 'none', 'answer' (the volume and the layers' total read
   // "?") or 'all' (that, and the working folds away: only l × w × h shows)
   let hide = 'none';
   const numbersOn = (on) => {
@@ -570,7 +570,7 @@ export function createVolumeLines(out, getUnits, { ask = null } = {}) {
         r.set(v);
         const quiet = reducedMotion();
         const stagger = quiet ? 0 : 170;
-        steps(['layers']);
+        steps(STEPS); // both, in case Hide changed during the build
         timers.push(setTimeout(() => numbersOn(true), stagger));
         timers.push(setTimeout(() => {
           answer.classList.toggle('is-off', hide !== 'none');

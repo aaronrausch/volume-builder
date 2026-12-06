@@ -7,35 +7,35 @@
 <meta name="description" content="Unit cubes stack into rectangular prisms, so volume is one layer, repeated.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230E121B'/%3E%3Cpath d='M6 11l10-5 10 5-10 5z' fill='%239BE3F5'/%3E%3Cpath d='M6 11l10 5v11L6 22z' fill='%234A8FD0'/%3E%3Cpath d='M26 11l-10 5v11l10-5z' fill='%232F5C9E'/%3E%3Cpath d='M6 11l10-5 10 5v11l-10 5-10-5zM6 11l10 5 10-5M16 16v11' fill='none' stroke='%23DDF6FF' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/lexend/lexend-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/styles.css?v=20261206-0054">
+<link rel="stylesheet" href="css/styles.css?v=20261206-0100">
 <script type="importmap">
 {
   "imports": {
     "three": "./vendor/three/three.module.js",
-    "./js/anim.js": "./js/anim.js?v=20261206-0054",
-    "./js/block-tiles.js": "./js/block-tiles.js?v=20261206-0054",
-    "./js/color.js": "./js/color.js?v=20261206-0054",
-    "./js/composite.js": "./js/composite.js?v=20261206-0054",
-    "./js/config.js": "./js/config.js?v=20261206-0054",
-    "./js/cubes.js": "./js/cubes.js?v=20261206-0054",
-    "./js/flash.js": "./js/flash.js?v=20261206-0054",
-    "./js/main.js": "./js/main.js?v=20261206-0054",
-    "./js/math.js": "./js/math.js?v=20261206-0054",
-    "./js/modes/build.js": "./js/modes/build.js?v=20261206-0054",
-    "./js/modes/composite.js": "./js/modes/composite.js?v=20261206-0054",
-    "./js/modes/hunt.js": "./js/modes/hunt.js?v=20261206-0054",
-    "./js/modes/missing.js": "./js/modes/missing.js?v=20261206-0054",
-    "./js/modes/predict.js": "./js/modes/predict.js?v=20261206-0054",
-    "./js/scene.js": "./js/scene.js?v=20261206-0054",
-    "./js/shading.js": "./js/shading.js?v=20261206-0054",
-    "./js/solid.js": "./js/solid.js?v=20261206-0054",
-    "./js/sound.js": "./js/sound.js?v=20261206-0054",
-    "./js/turn.js": "./js/turn.js?v=20261206-0054",
-    "./js/ui.js": "./js/ui.js?v=20261206-0054"
+    "./js/anim.js": "./js/anim.js?v=20261206-0100",
+    "./js/block-tiles.js": "./js/block-tiles.js?v=20261206-0100",
+    "./js/color.js": "./js/color.js?v=20261206-0100",
+    "./js/composite.js": "./js/composite.js?v=20261206-0100",
+    "./js/config.js": "./js/config.js?v=20261206-0100",
+    "./js/cubes.js": "./js/cubes.js?v=20261206-0100",
+    "./js/flash.js": "./js/flash.js?v=20261206-0100",
+    "./js/main.js": "./js/main.js?v=20261206-0100",
+    "./js/math.js": "./js/math.js?v=20261206-0100",
+    "./js/modes/build.js": "./js/modes/build.js?v=20261206-0100",
+    "./js/modes/composite.js": "./js/modes/composite.js?v=20261206-0100",
+    "./js/modes/hunt.js": "./js/modes/hunt.js?v=20261206-0100",
+    "./js/modes/missing.js": "./js/modes/missing.js?v=20261206-0100",
+    "./js/modes/predict.js": "./js/modes/predict.js?v=20261206-0100",
+    "./js/scene.js": "./js/scene.js?v=20261206-0100",
+    "./js/shading.js": "./js/shading.js?v=20261206-0100",
+    "./js/solid.js": "./js/solid.js?v=20261206-0100",
+    "./js/sound.js": "./js/sound.js?v=20261206-0100",
+    "./js/turn.js": "./js/turn.js?v=20261206-0100",
+    "./js/ui.js": "./js/ui.js?v=20261206-0100"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=20261206-0054"></script>
+<script type="module" src="js/main.js?v=20261206-0100"></script>
 </head>
 <body data-mode="build">
 <div class="backdrop" aria-hidden="true"></div>
@@ -152,7 +152,7 @@
             <span class="field-label">Hide</span>
             <div class="seg" data-seg="hide" role="radiogroup" aria-label="Hide" title="Hide (H)">
               <button role="radio" data-value="none">Nothing</button>
-              <button role="radio" data-value="volume">Volume</button>
+              <button role="radio" data-value="answer">Answer</button>
               <button role="radio" data-value="all">All</button>
             </div>
           </div>
@@ -176,9 +176,10 @@
           </div>
           <div class="field">
             <span class="field-label">Hide</span>
-            <div class="seg" data-seg="hide" role="radiogroup" aria-label="Hide">
-              <button role="radio" data-value="total">Total only</button>
-              <button role="radio" data-value="all">Everything</button>
+            <div class="seg" data-seg="hide" role="radiogroup" aria-label="Hide" title="Hide (H)">
+              <button role="radio" data-value="none">Nothing</button>
+              <button role="radio" data-value="answer">Answer</button>
+              <button role="radio" data-value="all">All</button>
             </div>
           </div>
           <div class="field timer-field">
@@ -222,8 +223,9 @@
           <div class="field">
             <span class="field-label">Hide</span>
             <div class="seg" data-seg="hide" role="radiogroup" aria-label="Hide" title="Hide (H)">
-              <button role="radio" data-value="total">Total only</button>
-              <button role="radio" data-value="all">Everything</button>
+              <button role="radio" data-value="none">Nothing</button>
+              <button role="radio" data-value="answer">Answer</button>
+              <button role="radio" data-value="all">All</button>
             </div>
           </div>
           <div class="field timer-field">
@@ -326,7 +328,7 @@
             <span class="field-label">Hide</span>
             <div class="seg" data-seg="hide" role="radiogroup" aria-label="Hide" title="Hide (H)">
               <button role="radio" data-value="none">Nothing</button>
-              <button role="radio" data-value="total">Total</button>
+              <button role="radio" data-value="answer">Answer</button>
               <button role="radio" data-value="all">All</button>
             </div>
           </div>
@@ -543,7 +545,7 @@
             <span class="set-label">Timer in Solve</span>
             <div class="seg" data-seg="show-timer" role="radiogroup" aria-label="Timer in Solve">
               <button role="radio" data-value="on">Show</button>
-              <button role="radio" data-value="off">Hide</button>
+              <button role="radio" data-value="off">Off</button>
             </div>
           </div>
           <div class="set-row">
@@ -552,7 +554,7 @@
               <button role="radio" data-value="on">Show</button>
               <button role="radio" data-value="lines" title="The lines, without the numbers">Lines only</button>
               <button role="radio" data-value="solid" title="The numbers show once the box turns solid">On solids</button>
-              <button role="radio" data-value="off">Hide</button>
+              <button role="radio" data-value="off">Off</button>
             </div>
           </div>
           <div class="set-row">

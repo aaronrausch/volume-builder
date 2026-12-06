@@ -98,7 +98,7 @@ All colors for both versions live in `js/config.js` (palettes and backgrounds), 
 *(Added 2026-12-05.)* The Settings button (two sliders) in the top right opens Settings, a window over the app (Escape or a click outside closes it):
 
 - **Look:** light or dark, the background (section 2.2), the box colors, and the cubes' style (section 3.2) *(cube styles added 2026-12-05)*.
-- **In class:** show or hide Solve's timer; side labels on the box as Show, Lines only (the dimension lines without their numbers, so the class measures by counting; a "?" still shows), On solids (the lines always, and the numbers fade in at the moment the box turns solid, as Auto does once a side passes 12, so the class counts cubes while it can and reads numbers once it can't; *added 2026-12-05*) or Hide; label lines Thin, Medium (the default) or Thick; and sounds. *(Lines only and line thickness added 2026-12-05.)*
+- **In class:** Solve's timer Show or Off; side labels on the box as Show, Lines only (the dimension lines without their numbers, so the class measures by counting; a "?" from a mode's Hide still shows), On solids (the lines always, and the numbers fade in at the moment the box turns solid, as Auto does once a side passes 12, so the class counts cubes while it can and reads numbers once it can't; *added 2026-12-05*) or Off; label lines Thin, Medium (the default) or Thick; and sounds. *(Lines only and line thickness added 2026-12-05. Changed 2026-12-06: the side labels' and the timer's Hide is now Off, so Hide means only the modes' Hide. A mode's Hide works on top of the side labels setting: its "?" shows with Show, Lines only and On solids, and nothing shows with Off.)*
 - **Reset settings** puts the look and class choices back as they started. The mode stays.
 - **Help** *(a "?" button in the top bar, right of Settings, added 2026-12-05; also "Help and shortcuts" in Settings)* opens `help.html` in a new tab, a plain page that reads like a note from one teacher to another, with no names: how it works, the four modes, Composite, turning the box, layers, hidden cubes and the chisel, Settings, every keyboard shortcut, a few tips, and privacy. It uses the same light or dark as the app.
 
@@ -219,7 +219,7 @@ The mode tabs are Build, Solve, Find and Missing side. *(Renamed 2026-12-05 from
   - **Lock** *(added 2026-12-05, Shift+X)*: a small padlock button beside Hidden cubes keeps the cubes that are hidden right now hidden, however the box turns, so the class can turn it and see them from another side. The Seen and Hidden cards hold still while it's locked. Turning Hidden cubes off, or leaving Build, unlocks it.
   - In solid mode, the outer shell becomes a ghost and the hidden inner block shows as an accent-colored solid, its faces easing in and out as the view changes.
   - Two small cards appear in the right column: "Seen 24" and "Hidden 12", the hidden count in the accent color like the hidden cubes. They update as the box turns. *(Changed 2026-12-05 from a sentence. Fixed 2026-12-04: for 4 × 3 × 3 the formula gives 3 × 2 × 2 = 12 hidden, leaving 24 you can see.)*
-- **Hide** *(added 2026-12-05, key H)*: Nothing (the default), Volume or All, for the class to work it out first. Volume puts "?" in the Volume card and in the layers' total ("12 × 3 = ?"), keeping the base. All also folds the working away, leaving "l × w × h" under the card. While hidden, the card stays dashed and empty, even after a build. H switches between Nothing and the last hiding choice.
+- **Hide** *(added 2026-12-05, key H)*: Nothing (the default), Answer or All, for the class to work it out first (the same three words in every mode; section 4). Answer puts "?" in the Volume card and in the layers' total ("12 × 3 = ?"), keeping the base. All also folds the working away, leaving "l × w × h" under the card, and the side labels on the box read "?", so the class counts from the picture; the side fields stay, since they are the teacher's. While hidden, the card stays dashed and empty, even after a build. H switches between Nothing and the last hiding choice. *(Changed 2026-12-06: Volume is now called Answer, and All hides the side labels too.)*
 - **Chisel** *(added 2026-12-05, key K)*: takes cubes out, in cube mode only (it is turned off in solid mode).
   - Click a cube to take it out. Drag from one cube to another to take out the whole block between them; the block lights up in the accent color while you drag. A drag that starts off the box still turns it. The cursor is a crosshair over the stage.
   - At least one cube always stays. Each cut is one step: **Undo** (key Z) puts back the last cut, and **Put back** puts every cube back. Changing a side keeps the cuts that still fit; Build, Reset and Random box clear them.
@@ -228,9 +228,12 @@ The mode tabs are Build, Solve, Find and Missing side. *(Renamed 2026-12-05 from
 ### 4.2 Solve (predict and reveal)
 
 - **Random box** picks a new box. A difficulty menu sets the size: up to 5, up to 8, up to 12, or Big (13 to 50, so it shows as a solid, for estimating and using the formula).
-- **Hide** has two settings:
-  - *Total only* (default): side lengths are shown, and the equations and volume show "?".
-  - *Everything*: the side labels also show "?", so students count from the picture. Leave this out for Big boxes.
+- **Hide** *(key H)*: Nothing (the default), Answer or All. Before Reveal the volume always reads "?" with "l × w × h" under it.
+  - *Nothing*: side lengths are shown; Reveal shows the working and the volume.
+  - *Answer*: as Nothing, but the volume stays "?" after Reveal too ("10 × 3 = ?"), so the class finishes the multiplication.
+  - *All*: the side labels and fields also show "?", and they, the working and the volume stay hidden after Reveal, so students count from the picture (Reveal builds the box for them to count along). Left out for Big boxes.
+  - H switches between Nothing and the last hiding choice, so after Reveal it shows what was hidden.
+  - *(Changed 2026-12-06 from Total only and Everything, which Reveal always uncovered, so Hide reads and works the same in every mode.)*
 - The box appears already built. The teacher can still rotate it.
 - The right column asks "What is the volume?" over a dashed Volume card that reads "?" with "l × w × h" under it.
 - **Timer:** the choices are 15, 30 or 60 seconds (default 30). A stopwatch sits in the page's bottom-right corner, well below the volume and the working *(moved 2026-12-05 from the stage's top left)*: a crown and side button on top, one segment per second around its face, and the time in the middle as a clock ("0:30"). Segments go out one by one, clockwise from the top. The last 5 seconds turn coral, with a soft tick each second, and a chime plays at zero. The timer doesn't reveal the answer by itself. *(Changed 2026-12-05: a plain ring with "30" in the top right read like a measurement next to the volume. Fixed the same day: each second used to blink white; now each segment fades out over a fixed track.)* Settings can hide the timer.
@@ -273,14 +276,14 @@ The mode tabs are Build, Solve, Find and Missing side. *(Renamed 2026-12-05 from
 - Tabs for A, B and C pick the box to edit; "+ C" adds a third box and Remove C takes it away. Under the tabs: the box's sides, Join or Cut out, which box it joins, the side, and where along the side.
 - **Random shape** (key R) deals a random shape; **Reset** goes back to A = 4 × 3 × 2 and B = 2 × 3 × 4 on A's right.
 - **Build** builds A, then each joined box as the one before lands, then each cut-out: its cubes take its own color, then turn to a ghost, taken away.
-- **Hide** *(added 2026-12-05, key H)*: Nothing, Total or All. Total puts "?" in the Total card; All also puts "?" in every box's volume, keeping the sides.
+- **Hide** *(added 2026-12-05, key H)*: Nothing, Answer or All. Answer puts "?" in the Total card; All also folds every box's line and the sum away, leaving the question and the "?" total, so the class counts from the picture. *(Changed 2026-12-06: Total is now Answer, and All folds the lines away, as in Solve, instead of leaving the sides.)*
 
 **Composite Solve and Missing side**
 
 - **New shape** (key R) deals a random shape: 2 boxes, 3 boxes, Cut out, or Mix. Difficulty is up to 5, up to 8, up to 12 or Big, as in Solve. A new difficulty deals a new shape when you come back.
 - Random shapes never hide a box: from the start view, each box (and each notch) must show at least 35% of its top, front and right faces, weighted by area. This is checked by stepping a ray from points on each face toward the camera (`visibleShares` and `clearView` in `composite.js`).
 - **Solve** works as in section 4.2, with the timer and Flash *(Flash added 2026-12-06)*: Reveal builds the shape and fills in the lines.
-  - **Hide** *(added 2026-12-05, key H)*: Total only (the boxes' lines show their sides, every volume "?") or Everything (the boxes' lines fold away, leaving the question and the "?" total). Composite shapes have no side labels, so the lines gave the sides away; with Everything the class counts from the picture. Reveal brings each line back as its box lands.
+  - **Hide** *(added 2026-12-05, key H)*: Nothing, Answer or All, as in Solve. Before Reveal the boxes' lines show their sides and every volume reads "?". Answer keeps the total "?" after Reveal. All folds the boxes' lines away (composite shapes have no side labels, so the lines gave the sides away), and they stay folded after Reveal, so the class counts from the picture. *(Changed 2026-12-06 from Total only and Everything.)*
 - **Missing side:** the total and every side but one are given; the missing side shows "?" in its box's line. Reveal builds that box again, works out its volume from the total, then the side from its volume.
   - **Hide** *(added 2026-12-05, key H)*: Nothing, Answer or All. Answer shows the working but keeps "?" for the side; All keeps the working folded away too.
 
@@ -302,7 +305,7 @@ The mode tabs are Build, Solve, Find and Missing side. *(Renamed 2026-12-05 from
 - Typing changes the box when you press Enter or click away from the field. Values must be whole numbers from 1 to 100. Anything else shows a short line under the field, "Use 1 to 100," and the box keeps its old value until a valid number is entered.
 - Holding a + or − button repeats it after a short delay, then speeds up, so getting from 12 to 60 is quick.
 - The −, number and + sit together in one rounded control, 44 px tall with 24 px numbers at 1920 px wide. It fits three digits. *(Changed 2026-12-04 from 64 px tall with 40 px numbers, in the redesign, and 2026-12-05 from 21 px.)* A small dot in the side's color sits before each label.
-- When a side is hidden (Solve with Hide set to *Everything*, or the missing side in Missing side), its field shows "?" and its − and + buttons are locked until Reveal. *(Decided 2026-12-04, so the fields can't give the answer away.)*
+- When a side is hidden (Solve with Hide set to *All*, or the missing side in Missing side), its field shows "?" and its − and + buttons are locked until it is shown. *(Decided 2026-12-04, so the fields can't give the answer away.)*
 
 ---
 
@@ -331,7 +334,7 @@ One cube always equals one cubic unit of the chosen kind. The setting applies to
 |---|---|
 | Space | Build, or Reveal in Solve and Missing side, or Check in Find *(Check added 2026-12-05)* |
 | P | Pause or play a running build or reveal |
-| H | Hide or show, in every mode: the volume and working (Build), the numbers (Solve), how many there are (Find), the answer (Missing side), the total (Composite Build) or the boxes' lines (Composite Solve) *(every mode by 2026-12-05)* |
+| H | Hide or show, in every mode: Nothing or the last of Answer and All (in Find, How many) *(every mode by 2026-12-05; the same three choices everywhere 2026-12-06)* |
 | L | Separate or join layers (Build); Split or Join (Composite, in Build, Solve and Missing side) |
 | W | Another way: the same composite shape split into other boxes (Composite Build and Solve) *(added 2026-12-06)* |
 | X | Hidden cubes on or off (Build) |
